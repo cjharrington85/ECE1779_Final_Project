@@ -1,0 +1,427 @@
+"use strict";
+
+// ---- state -----------------------------------------------------------------
+// The JWT lives in sessionStorage so a page refresh keeps you logged in but
+// closing the tab does not. All user-supplied text is rendered with
+// textContent, never innerHTML.
+const state = {
+  token: sessionStorage.getItem("token"),
+  user: JSON.parse(sessionStorage.getItem("user") || "null"),
+  teams: [],
+  teamId: null,
+  projectId: null,
+  tab: "tasks",
+  page: { offset: 0, limit: 25, count: 0 },
+};
+
+const $ = (id) => document.getElementById(id);
+
+// ---- helpers ---------------------------------------------------------------
+async function api(method, url, body) {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && state.token) {
+    logout("Session expired, please log in again.");
+    throw new Error("Session expired");
+  }
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+  return data;
+}
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  Object.assign(node, props);
+  node.append(...children);
+  return node;
+}
+
+function toast(message) {
+  const node = el("div", { className: "toast", textContent: message });
+  $("toasts").append(node);
+  setTimeout(() => node.remove(), 4000);
+}
+
+function report(error) {
+  toast(error.message);
+}
+
+const currentTeam = () => state.teams.find((t) => t.id === state.teamId);
+const isAdmin = () => currentTeam()?.role === "admin";
+
+// ---- auth ------------------------------------------------------------------
+function showView() {
+  const loggedIn = Boolean(state.token);
+  $("auth-view").hidden = loggedIn;
+  $("app-view").hidden = !loggedIn;
+}
+
+function logout(message = "") {
+  state.token = null;
+  state.user = null;
+  sessionStorage.clear();
+  live.close();
+  $("auth-error").textContent = message;
+  showView();
+}
+
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  try {
+    const data = await api("POST", "/api/auth/login", {
+      email: form.get("email"),
+      password: form.get("password"),
+    });
+    state.token = data.token;
+    state.user = data.user;
+    sessionStorage.setItem("token", data.token);
+    sessionStorage.setItem("user", JSON.stringify(data.user));
+    event.target.reset();
+    $("auth-error").textContent = "";
+    await start();
+  } catch (error) {
+    $("auth-error").textContent = error.message;
+  }
+});
+
+$("register-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  try {
+    await api("POST", "/api/auth/register", {
+      username: form.get("username"),
+      email: form.get("email"),
+      password: form.get("password"),
+    });
+    event.target.reset();
+    $("auth-error").textContent = "Account created. You can log in now.";
+  } catch (error) {
+    $("auth-error").textContent = error.message;
+  }
+});
+
+$("logout").addEventListener("click", () => logout());
+
+// ---- teams -----------------------------------------------------------------
+async function loadTeams() {
+  const data = await api("GET", "/api/teams");
+  state.teams = data.teams;
+  const select = $("team-select");
+  select.replaceChildren(
+    ...state.teams.map((t) =>
+      el("option", { value: t.id, textContent: `${t.name} (${t.role})` }),
+    ),
+  );
+  if (!state.teams.some((t) => t.id === state.teamId)) {
+    state.teamId = state.teams[0]?.id ?? null;
+  }
+  select.value = state.teamId ?? "";
+  await onTeamChanged();
+}
+
+async function onTeamChanged() {
+  state.projectId = null;
+  live.unsubscribe();
+  $("tab-data").hidden = !isAdmin();
+  $("new-project-form").hidden = !isAdmin();
+  if (state.tab === "data" && !isAdmin()) setTab("tasks");
+  renderProject();
+  await loadProjects();
+  if (state.tab === "data") await loadTableList();
+}
+
+$("team-select").addEventListener("change", async (event) => {
+  state.teamId = event.target.value;
+  await onTeamChanged().catch(report);
+});
+
+$("new-team-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const { team } = await api("POST", "/api/teams", {
+      name: new FormData(event.target).get("name"),
+    });
+    event.target.reset();
+    state.teamId = team.id;
+    await loadTeams();
+  } catch (error) {
+    report(error);
+  }
+});
+
+// ---- projects --------------------------------------------------------------
+async function loadProjects() {
+  const list = $("project-list");
+  list.replaceChildren();
+  if (!state.teamId) return;
+  const projects = await api("GET", `/api/projects?team_id=${state.teamId}`);
+  for (const project of projects) {
+    const button = el("button", {
+      className: project.id === state.projectId ? "" : "outline",
+      textContent: project.name,
+      onclick: () => selectProject(project),
+    });
+    list.append(el("li", {}, button));
+  }
+  if (projects.length === 0) list.append(el("li", { textContent: "No projects yet." }));
+}
+
+async function selectProject(project) {
+  state.projectId = project.id;
+  state.projectName = project.name;
+  await loadProjects();
+  renderProject();
+  await loadTasks();
+  live.subscribe(project.id);
+}
+
+function renderProject() {
+  $("project-title").textContent = state.projectId ? state.projectName : "Select a project";
+  $("new-task-form").hidden = !state.projectId;
+  $("task-table").hidden = true;
+  $("task-empty").hidden = true;
+  $("task-table").tBodies[0].replaceChildren();
+}
+
+$("new-project-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await api("POST", "/api/projects", {
+      team_id: state.teamId,
+      name: new FormData(event.target).get("name"),
+    });
+    event.target.reset();
+    await loadProjects();
+  } catch (error) {
+    report(error);
+  }
+});
+
+// ---- tasks -----------------------------------------------------------------
+const STATUSES = ["todo", "in_progress", "done"];
+
+async function loadTasks(highlightId) {
+  if (!state.projectId) return;
+  const tasks = await api("GET", `/api/projects/${state.projectId}/tasks`);
+  const body = $("task-table").tBodies[0];
+  body.replaceChildren(
+    ...tasks.map((task) => {
+      const status = el("select", {}, ...STATUSES.map((s) => el("option", { value: s, textContent: s })));
+      status.value = task.status;
+      status.addEventListener("change", () =>
+        api("PATCH", `/api/tasks/${task.id}`, { status: status.value }).catch((e) => {
+          report(e);
+          status.value = task.status;
+        }),
+      );
+      const row = el(
+        "tr",
+        {},
+        el("td", { textContent: task.title }),
+        el("td", {}, status),
+        el("td", { textContent: task.priority }),
+        el("td", { textContent: task.assignee_id ?? "-" }),
+        el("td", { textContent: task.due_date ? task.due_date.slice(0, 10) : "-" }),
+      );
+      if (String(task.id) === String(highlightId)) row.className = "flash";
+      return row;
+    }),
+  );
+  $("task-table").hidden = tasks.length === 0;
+  $("task-empty").hidden = tasks.length !== 0;
+}
+
+$("new-task-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  try {
+    await api("POST", `/api/projects/${state.projectId}/tasks`, {
+      title: form.get("title"),
+      priority: form.get("priority"),
+    });
+    event.target.reset();
+    // The WebSocket event also refreshes the list; refetch here in case it is offline.
+    await loadTasks();
+  } catch (error) {
+    report(error);
+  }
+});
+
+// ---- live updates (WebSocket) ---------------------------------------------
+// Protocol (see README): send auth, wait for "authenticated", send subscribe.
+// Events carry IDs only and are not replayed, so after every (re)connect we
+// refetch the task list.
+const live = {
+  socket: null,
+  wanted: null, // project we want to be subscribed to
+  retry: 0,
+  timer: null,
+
+  setStatus(on) {
+    const badge = $("live-status");
+    badge.textContent = on ? "live" : "offline";
+    badge.className = `badge ${on ? "on" : "off"}`;
+  },
+
+  subscribe(projectId) {
+    this.wanted = projectId;
+    if (this.socket?.readyState === WebSocket.OPEN && this.ready) {
+      this.socket.send(JSON.stringify({ type: "subscribe", project_id: String(projectId) }));
+    } else if (!this.socket) {
+      this.connect();
+    }
+  },
+
+  unsubscribe() {
+    this.wanted = null;
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify({ type: "unsubscribe" }));
+    }
+  },
+
+  connect() {
+    if (!state.token || this.socket) return;
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    const socket = new WebSocket(`${scheme}://${location.host}`);
+    this.socket = socket;
+    this.ready = false;
+
+    socket.onopen = () => socket.send(JSON.stringify({ type: "auth", token: state.token }));
+
+    socket.onmessage = (message) => {
+      let data;
+      try {
+        data = JSON.parse(message.data);
+      } catch {
+        return;
+      }
+      switch (data.type) {
+        case "authenticated":
+          this.ready = true;
+          this.retry = 0;
+          this.setStatus(true);
+          if (this.wanted) {
+            socket.send(JSON.stringify({ type: "subscribe", project_id: String(this.wanted) }));
+          }
+          break;
+        case "subscribed":
+          loadTasks().catch(report); // recover anything missed while disconnected
+          break;
+        case "error":
+          toast(`Live updates: ${data.error}`);
+          break;
+        default:
+          if (data.op) this.onTaskEvent(data);
+      }
+    };
+
+    socket.onclose = () => {
+      this.socket = null;
+      this.ready = false;
+      this.setStatus(false);
+      if (!state.token) return;
+      const delay = Math.min(30000, 1000 * 2 ** this.retry++);
+      this.timer = setTimeout(() => this.connect(), delay);
+    };
+  },
+
+  close() {
+    clearTimeout(this.timer);
+    this.wanted = null;
+    const socket = this.socket;
+    this.socket = null;
+    this.setStatus(false);
+    if (socket) {
+      socket.onclose = null;
+      socket.close();
+    }
+  },
+
+  onTaskEvent(event) {
+    const verb = { INSERT: "created", UPDATE: "updated", DELETE: "deleted" }[event.op] ?? "changed";
+    toast(`Task #${event.task_id} ${verb}`);
+    if (String(event.project_id) === String(state.projectId)) {
+      loadTasks(event.op === "DELETE" ? undefined : event.task_id).catch(report);
+    }
+  },
+};
+
+// ---- admin data viewer -----------------------------------------------------
+function setTab(tab) {
+  state.tab = tab;
+  $("tasks-view").hidden = tab !== "tasks";
+  $("data-view").hidden = tab !== "data";
+  $("tab-tasks").className = tab === "tasks" ? "active" : "outline";
+  $("tab-data").className = tab === "data" ? "active" : "outline";
+}
+
+$("tab-tasks").addEventListener("click", () => setTab("tasks"));
+$("tab-data").addEventListener("click", async () => {
+  setTab("data");
+  await loadTableList().catch(report);
+});
+
+async function loadTableList() {
+  const { tables } = await api("GET", `/api/admin/teams/${state.teamId}/tables`);
+  const select = $("table-select");
+  const previous = select.value;
+  select.replaceChildren(...tables.map((t) => el("option", { value: t, textContent: t })));
+  if (tables.includes(previous)) select.value = previous;
+  state.page.offset = 0;
+  await loadTable();
+}
+
+async function loadTable() {
+  const { limit, offset } = state.page;
+  const name = $("table-select").value;
+  const data = await api(
+    "GET",
+    `/api/admin/teams/${state.teamId}/tables/${name}?limit=${limit}&offset=${offset}`,
+  );
+  state.page.count = data.rows.length;
+  const columns = data.rows[0] ? Object.keys(data.rows[0]) : [];
+  const table = $("data-table");
+  table.tHead.replaceChildren(el("tr", {}, ...columns.map((c) => el("th", { textContent: c }))));
+  table.tBodies[0].replaceChildren(
+    ...data.rows.map((row) =>
+      el("tr", {}, ...columns.map((c) => el("td", { textContent: row[c] ?? "" }))),
+    ),
+  );
+  $("page-info").textContent = data.rows.length
+    ? `rows ${offset + 1}-${offset + data.rows.length}`
+    : "no rows";
+  $("page-prev").disabled = offset === 0;
+  $("page-next").disabled = data.rows.length < limit;
+}
+
+$("table-select").addEventListener("change", () => {
+  state.page.offset = 0;
+  loadTable().catch(report);
+});
+$("page-prev").addEventListener("click", () => {
+  state.page.offset = Math.max(0, state.page.offset - state.page.limit);
+  loadTable().catch(report);
+});
+$("page-next").addEventListener("click", () => {
+  state.page.offset += state.page.limit;
+  loadTable().catch(report);
+});
+
+// ---- start -----------------------------------------------------------------
+async function start() {
+  showView();
+  if (!state.token) return;
+  $("whoami").textContent = state.user?.username ?? "";
+  setTab("tasks");
+  live.connect();
+  await loadTeams().catch(report);
+}
+
+start();

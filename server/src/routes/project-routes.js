@@ -61,6 +61,25 @@ router.post("/", async (req, res) => {
   }
 });
 
+/* List the projects of a team the user belongs to */
+router.get("/", async (req, res) => {
+  const { team_id } = req.query;
+  if (!isValidId(team_id)) {
+    return res.status(400).json({ error: "Invalid team ID" });
+  }
+
+  try {
+    const projects = await projectService.listProjects(team_id, req.user.id);
+    if (!projects) {
+      return res.status(403).json({ error: "Access denied" });
+    }
+    return res.status(200).json(projects);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 /* Get all tasks in a project */
 router.get(
   "/:projectId/tasks",

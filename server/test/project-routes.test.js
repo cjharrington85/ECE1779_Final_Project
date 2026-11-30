@@ -350,3 +350,22 @@ test("POST rejects an assignee ID outside the BIGINT range", async () => {
     error: "Invalid assignee ID",
   });
 });
+
+testEndpointAuthentication("GET", "/api/projects?team_id=1");
+
+test("GET projects lists the projects of a team the user belongs to", async () => {
+  for (const user of [admin, member]) {
+    const projects = await request("GET", "/api/projects?team_id=1", 200, { user });
+    assert.deepEqual(
+      projects.map((project) => project.name),
+      ["Primary project", "Empty project"],
+    );
+    projects.forEach(assertProjectShape);
+  }
+});
+
+test("GET projects rejects non-members and invalid team IDs", async () => {
+  await request("GET", "/api/projects?team_id=1", 403, { user: outsider });
+  await request("GET", "/api/projects", 400);
+  await request("GET", "/api/projects?team_id=abc", 400);
+});

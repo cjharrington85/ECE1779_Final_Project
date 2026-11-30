@@ -127,3 +127,14 @@ Notifications are live only: after reconnecting, authenticate, subscribe, and
 refetch the task list to recover changes missed during disconnection. If the
 PostgreSQL listener fails, the server exits and connected sockets are closed;
 the deployment's process supervisor should restart it.
+
+## Web UI
+
+A dependency-free web UI lives in [server/public/](server/public/) and is served by the API itself (`express.static`), so it shares the origin, TLS and WebSocket proxy with the API. There is no build step; the only external asset is Pico.css from a CDN.
+
+- **Log in / register** through the existing `/api/auth` routes. The JWT is kept in `sessionStorage`.
+- **Tasks:** pick a team and project, add tasks, change status. The page opens a WebSocket (`auth`, then `subscribe`) and shows a toast and refreshes the list on every task event. It reconnects with backoff and refetches after reconnecting, because events are not replayed.
+- **Team data (admins only):** a read-only, paginated viewer for `team_members`, `users` (members of the team, no password hash), `projects` and `tasks`. It uses `GET /api/admin/teams/:teamId/tables[/:name]`, which requires the caller to be an admin of that team, uses fixed whitelisted queries, and filters everything by team. Admins never see other teams' data.
+- `GET /api/projects?team_id=` lists a team's projects for any team member (added for the UI).
+
+Run `node src/index.js` from `server` and open `http://localhost:3000/`.
