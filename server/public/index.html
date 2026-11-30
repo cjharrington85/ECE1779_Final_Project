@@ -37,12 +37,23 @@
         <ul><li><a href="#home" id="home-link"><strong>Task Manager</strong></a></li></ul>
         <ul>
           <li><span id="live-status" class="badge off">offline</span></li>
-          <li><button id="account-settings" class="outline secondary" aria-label="Account settings" title="Account settings">
+          <li><button id="account-settings" aria-pressed="false" class="outline secondary" aria-label="Account settings" title="Account settings">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 22v-2a8 8 0 0 1 16 0v2"/></svg>
           </button></li>
         </ul>
       </nav>
 
+      <div class="app-layout">
+        <aside id="sidebar" aria-label="Teams and projects">
+          <div class="sidebar-scroll">
+            <div class="section-heading">
+              <h2>My teams</h2>
+              <button id="new-team-toggle" class="outline secondary" aria-label="New team" title="New team">+</button>
+            </div>
+            <ul id="team-tree" class="plain"></ul>
+          </div>
+        </aside>
+        <div class="app-content">
       <section id="account-view" hidden aria-labelledby="account-title">
         <p class="settings-label">Settings</p>
         <h2 id="account-title">My account</h2>
@@ -61,35 +72,11 @@
       </section>
 
       <div id="main-view">
-      <div class="grid">
-        <label>Team
-          <select id="team-select"></select>
-        </label>
-        <form id="new-team-form" class="inline">
-          <input name="name" placeholder="New team name" required maxlength="100">
-          <button type="submit" class="secondary">Create team</button>
-        </form>
-      </div>
+      <h2 id="team-title"></h2>
+      <p class="team-summary">Your role: <span id="team-role"></span></p>
 
-      <div id="tabs" role="group">
-        <button id="tab-tasks" class="active">Tasks</button>
-        <button id="tab-members" class="outline" hidden>Members</button>
-        <button id="tab-data" class="outline" hidden>Team data (admin)</button>
-      </div>
-
-      <!-- Tasks tab -->
+      <!-- Project tasks -->
       <section id="tasks-view">
-        <div class="grid">
-          <div>
-            <h3>Projects</h3>
-            <ul id="project-list" class="plain"></ul>
-            <form id="new-project-form" hidden>
-              <input name="name" placeholder="New project name" required>
-              <input name="description" placeholder="Description (optional)">
-              <button type="submit" class="secondary">Add project</button>
-            </form>
-          </div>
-          <div class="wide">
             <h3 id="project-title">Select a project</h3>
             <p id="project-description" class="muted"></p>
             <input id="task-search" type="search" placeholder="Search tasks by keyword (whole words)" hidden>
@@ -108,46 +95,142 @@
               </table>
             </div>
             <p id="task-empty" hidden>No tasks yet.</p>
-          </div>
-        </div>
       </section>
 
-      <!-- Members tab (team admins and site admins) -->
-      <section id="members-view" hidden>
-        <p id="members-note"></p>
-        <div class="scroll">
-          <table id="members-table">
-            <thead><tr><th>User</th><th>Email</th><th>Role</th></tr></thead>
-            <tbody></tbody>
-          </table>
-        </div>
-        <form id="add-member-email-form" class="inline" hidden>
-          <input name="email" type="email" placeholder="Add a member by email" required>
-          <button type="submit" class="secondary">Add to team</button>
-        </form>
-        <form id="add-member-form" class="inline" hidden>
-          <select name="userId" id="add-member-user" required></select>
-          <button type="submit" class="secondary">Add to team</button>
-        </form>
+      <section id="team-view" hidden aria-label="Team details">
+        <p id="team-error" class="error" role="alert"></p>
+        <section aria-labelledby="team-info-title">
+          <div class="section-heading">
+            <h3 id="team-info-title">Team information</h3>
+          </div>
+          <form id="team-name-form">
+            <label>Team name<input id="team-name" name="name" required maxlength="100" readonly></label>
+            <button id="team-name-save" type="submit" disabled hidden>Save changes</button>
+          </form>
+          <dl>
+            <dt>Created</dt><dd id="team-created"></dd>
+          </dl>
+        </section>
+        <section aria-labelledby="team-members-title">
+          <div class="section-heading">
+            <h3 id="team-members-title">Team members</h3>
+            <button id="add-member" class="outline secondary" hidden>Add member</button>
+          </div>
+          <p id="members-note"></p>
+          <div class="scroll">
+            <table id="members-table">
+              <thead><tr><th>User</th><th>Email</th><th>Role</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
       </section>
 
-      <!-- Admin data viewer tab -->
-      <section id="data-view" hidden>
-        <div class="grid">
-          <label>Table
-            <select id="table-select"></select>
-          </label>
-          <div class="pager">
-            <button id="page-prev" class="outline secondary">&larr; Prev</button>
-            <span id="page-info"></span>
-            <button id="page-next" class="outline secondary">Next &rarr;</button>
-          </div>
+      </div>
         </div>
-        <div class="scroll"><table id="data-table"><thead></thead><tbody></tbody></table></div>
-      </section>
       </div>
     </section>
   </main>
+
+  <div id="team-menu" role="menu" aria-label="Team actions" hidden>
+    <button id="team-information" role="menuitem" class="outline secondary">Team information</button>
+    <button id="team-menu-project" role="menuitem" class="outline secondary" hidden>New project</button>
+    <button id="team-menu-delete" role="menuitem" class="outline secondary danger" hidden>Delete team</button>
+  </div>
+
+  <div id="member-menu" class="context-menu" role="menu" aria-label="Member actions" hidden>
+    <button id="member-change-role" role="menuitem" class="outline secondary">Change role</button>
+    <button id="member-remove" role="menuitem" class="outline secondary danger" hidden>Remove member</button>
+  </div>
+
+  <dialog id="new-team-dialog" class="team-dialog" aria-labelledby="new-team-title">
+    <article>
+      <h3 id="new-team-title">New team</h3>
+      <form id="new-team-form">
+        <label>Team name<input name="name" required maxlength="100"></label>
+        <p id="new-team-error" class="error" role="alert"></p>
+        <footer>
+          <button type="button" class="outline secondary" data-close-dialog="new-team-dialog">Cancel</button>
+          <button type="submit">Create team</button>
+        </footer>
+      </form>
+    </article>
+  </dialog>
+
+  <dialog id="new-project-dialog" class="team-dialog" aria-labelledby="new-project-title">
+    <article>
+      <h3 id="new-project-title">New project</h3>
+      <form id="new-project-form">
+        <p id="new-project-label"></p>
+        <label>Project name<input name="name" required></label>
+        <label>Description<textarea name="description"></textarea></label>
+        <p id="new-project-error" class="error" role="alert"></p>
+        <footer>
+          <button type="button" class="outline secondary" data-close-dialog="new-project-dialog">Cancel</button>
+          <button type="submit">Create project</button>
+        </footer>
+      </form>
+    </article>
+  </dialog>
+
+  <dialog id="delete-team-dialog" class="team-dialog" aria-labelledby="delete-team-title">
+    <article>
+      <h3 id="delete-team-title">Delete team?</h3>
+      <form id="delete-team-form">
+        <p id="delete-team-message"></p>
+        <p id="delete-team-error" class="error" role="alert"></p>
+        <footer>
+          <button type="button" class="outline secondary" data-close-dialog="delete-team-dialog">Cancel</button>
+          <button type="submit" class="danger-solid">Delete team</button>
+        </footer>
+      </form>
+    </article>
+  </dialog>
+
+  <dialog id="add-member-dialog" class="team-dialog" aria-labelledby="add-member-title">
+    <article>
+      <h3 id="add-member-title">Add member</h3>
+      <p id="add-member-error" class="error" role="alert"></p>
+      <form id="add-member-email-form">
+        <label>Email<input name="email" type="email" required></label>
+        <button type="submit">Add by email</button>
+      </form>
+      <form id="add-member-form" hidden>
+        <label>User<select name="userId" id="add-member-user" required></select></label>
+        <button type="submit">Add selected user</button>
+      </form>
+      <footer><button type="button" class="outline secondary" data-close-dialog="add-member-dialog">Cancel</button></footer>
+    </article>
+  </dialog>
+
+  <dialog id="member-role-dialog" class="team-dialog" aria-labelledby="member-role-title">
+    <article>
+      <h3 id="member-role-title">Change member role</h3>
+      <form id="member-role-form">
+        <p id="member-role-name"></p>
+        <label>Role<select name="role"><option value="member">member</option><option value="admin">admin</option></select></label>
+        <p id="member-role-error" class="error" role="alert"></p>
+        <footer>
+          <button type="button" class="outline secondary" data-close-dialog="member-role-dialog">Cancel</button>
+          <button type="submit">Save changes</button>
+        </footer>
+      </form>
+    </article>
+  </dialog>
+
+  <dialog id="remove-member-dialog" class="team-dialog" aria-labelledby="remove-member-title">
+    <article>
+      <h3 id="remove-member-title">Remove member?</h3>
+      <form id="remove-member-form">
+        <p id="remove-member-message"></p>
+        <p id="remove-member-error" class="error" role="alert"></p>
+        <footer>
+          <button type="button" class="outline secondary" data-close-dialog="remove-member-dialog">Cancel</button>
+          <button type="submit" class="danger-solid">Remove member</button>
+        </footer>
+      </form>
+    </article>
+  </dialog>
 
   <dialog id="password-dialog" aria-labelledby="password-title">
     <article>

@@ -6,6 +6,7 @@ export function initUser({ api, state, logout, toast }) {
   function resetUserView() {
     profileRequest++;
     $("account-view").hidden = true;
+    $("account-settings").setAttribute("aria-pressed", "false");
     $("main-view").hidden = false;
     $("profile-form").reset();
     $("profile-fields").disabled = true;
@@ -44,11 +45,14 @@ export function initUser({ api, state, logout, toast }) {
   });
 
   $("account-settings").addEventListener("click", async () => {
+    const wasOpen = !$("account-view").hidden;
     resetUserView();
+    if (wasOpen) return;
     const request = profileRequest;
     const token = state.token;
     $("main-view").hidden = true;
     $("account-view").hidden = false;
+    $("account-settings").setAttribute("aria-pressed", "true");
     $("delete-account").hidden = Boolean(state.user?.is_site_admin);
     try {
       const { user } = await api("GET", "/api/users/me");

@@ -1,5 +1,7 @@
 import { initAuth } from "./auth.js";
 import { initUser } from "./user.js";
+import { initSidebar } from "./sidebar.js";
+import { initTeam } from "./team.js";
 
 // ---- state -----------------------------------------------------------------
 // The JWT lives in sessionStorage so a page refresh keeps you logged in but
@@ -13,7 +15,6 @@ const state = {
   teamId: null,
   projectId: null,
   tab: "tasks",
-  page: { offset: 0, limit: 25, count: 0 },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -56,10 +57,8 @@ function report(error) {
 
 const currentTeam = () => state.teams.find((t) => t.id === state.teamId);
 const isSiteAdmin = () => Boolean(state.user?.is_site_admin);
-// Real team admin: may create projects and use the data viewer.
+// Only team admins may delete tasks.
 const isAdmin = () => currentTeam()?.role === "admin";
-// Team admins and site admins may change roles.
-const canManageMembers = () => isAdmin() || isSiteAdmin();
 // Every team member may view the member list; site admins may view any team.
 const canViewMembers = () => isMember() || isSiteAdmin();
 // Site admins can open teams they do not belong to; those have no role.
@@ -67,7 +66,12 @@ const isMember = () => Boolean(currentTeam()?.role);
 
 // ---- auth ------------------------------------------------------------------
 const logout = initAuth({ api, state, start, onLogout() {
+  navigation++;
   live.close();
+  sidebar.reset();
+  teamUI.reset();
+  state.teamId = null;
+  state.projectId = null;
   resetUserView();
   showView();
 } });
@@ -79,73 +83,101 @@ function showView() {
   $("app-view").hidden = !loggedIn;
 }
 
-// ---- teams -----------------------------------------------------------------
-async function loadTeams() {
-  const data = await api("GET", "/api/teams");
-  state.teams = data.teams;
-  if (isSiteAdmin()) {
-    // Site admins see every team; teams they are not in have no role.
-    const all = await api("GET", "/api/site-admin/teams");
-    const own = new Map(state.teams.map((t) => [t.id, t]));
-    state.teams = all.teams.map((t) => own.get(t.id) ?? { ...t, role: null });
-  }
-  const select = $("team-select");
-  select.replaceChildren(
-    ...state.teams.map((t) =>
-      el("option", { value: t.id, textContent: `${t.name} (${t.role ?? "site admin"})` }),
-    ),
-  );
-  if (!state.teams.some((t) => t.id === state.teamId)) {
+// ---- sidebar navigation ----------------------------------------------------
+let navigation = 0;
+const sidebar = initSidebar({ api, state, el, report,
+  onProject: openProject,
+  onTeam: openTeam,
+  onNewProject: (teamId) => teamUI.newProject(teamId),
+  onDeleteTeam: (teamId) => teamUI.confirmDelete(teamId),
+});
+const teamUI = initTeam({ api, state, el, sidebar, report, toast,
+  onMembersLoaded: () => fillAssigneeSelect($("new-task-assignee"), null),
+  onTeamRemoved: async (teamId) => {
+    if (state.teamId !== teamId) return;
+    navigation++;
     state.teamId = state.teams[0]?.id ?? null;
-  }
-  select.value = state.teamId ?? "";
-  await onTeamChanged();
-}
-
-async function onTeamChanged() {
-  state.projectId = null;
-  live.unsubscribe();
-  $("tab-data").hidden = !isAdmin();
-  $("tab-members").hidden = !canViewMembers();
-  $("new-project-form").hidden = !isAdmin();
-  if (state.tab === "data" && !isAdmin()) setTab("tasks");
-  if (state.tab === "members" && !canViewMembers()) setTab("tasks");
-  // A site admin outside the team cannot see its projects, only its members.
-  if (!isMember() && state.tab === "tasks") setTab("members");
-  renderProject();
-  await Promise.all([loadProjects(), loadMembers()]);
-  if (state.tab === "data") await loadTableList();
-  if (state.tab === "members") await renderMembers();
-}
-
-$("team-select").addEventListener("change", async (event) => {
-  state.teamId = event.target.value;
-  await onTeamChanged().catch(report);
+    await onTeamChanged(state.teamId ? "team" : "tasks");
+  },
+  onMembershipChanged: async () => {
+    if (!state.token) return;
+    if (!currentTeam()) {
+      state.teamId = state.teams[0]?.id ?? null;
+      navigation++;
+      await onTeamChanged(state.teamId ? "team" : "tasks");
+      return;
+    }
+    if (!isMember() && state.projectId) {
+      navigation++;
+      await onTeamChanged(state.teamId ? "team" : "tasks");
+      return;
+    }
+    updateTeamPermissions();
+    if (state.tab === "team") await teamUI.render();
+    else {
+      await teamUI.loadMembers();
+      if (state.tab === "tasks" && state.projectId) await loadTasks();
+    }
+  },
 });
 
-$("new-team-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  try {
-    const { team } = await api("POST", "/api/teams", {
-      name: new FormData(event.target).get("name"),
-    });
-    event.target.reset();
-    state.teamId = team.id;
-    await loadTeams();
-  } catch (error) {
-    report(error);
+async function openProject(teamId, project) {
+  const request = ++navigation;
+  resetUserView();
+  state.teamId = teamId;
+  await onTeamChanged("tasks");
+  if (request !== navigation || !state.token) return;
+  await selectProject(project);
+}
+
+async function openTeam(teamId) {
+  navigation++;
+  resetUserView();
+  state.teamId = teamId;
+  await onTeamChanged("team");
+}
+
+async function loadTeams() {
+  const request = ++navigation;
+  await sidebar.loadTeams();
+  if (request === navigation && state.token) {
+    if (!currentTeam()) state.teamId = state.teams[0]?.id ?? null;
+    await onTeamChanged();
   }
+}
+
+async function onTeamChanged(tab = state.tab) {
+  const request = navigation;
+  const teamId = state.teamId;
+  state.projectId = null;
+  live.unsubscribe();
+  setTab(tab);
+  sidebar.render();
+  updateTeamPermissions();
+  renderProject();
+  if (state.tab === "team") await teamUI.render();
+  else await teamUI.loadMembers();
+  if (request !== navigation || teamId !== state.teamId || !state.token) return;
+}
+
+function updateTeamPermissions() {
+  $("team-title").textContent = currentTeam()?.name ?? "Teams";
+  if (state.tab === "team" && !canViewMembers()) setTab("tasks");
+  if (!isMember() && canViewMembers() && state.tab === "tasks") setTab("team");
+}
+
+$("account-settings").addEventListener("click", () => {
+  navigation++;
+  teamUI.reset();
+  if ($("account-view").hidden && state.tab === "tasks" && state.projectId) live.subscribe(state.projectId);
+  else live.unsubscribe();
+  if ($("account-view").hidden && state.tab === "team") teamUI.render().catch(report);
+});
+$("home-link").addEventListener("click", () => {
+  if (state.tab === "tasks" && state.projectId) live.subscribe(state.projectId);
 });
 
 // ---- members and assignment -------------------------------------------------
-async function loadMembers() {
-  state.members = [];
-  if (!state.teamId) return;
-  const data = await api("GET", `/api/teams/${state.teamId}/members`);
-  state.members = data.members;
-  fillAssigneeSelect($("new-task-assignee"), null);
-}
-
 // Options: Unassigned plus every team member. Values are user IDs or "".
 function fillAssigneeSelect(select, selectedId) {
   select.replaceChildren(
@@ -156,36 +188,17 @@ function fillAssigneeSelect(select, selectedId) {
 }
 
 // ---- projects --------------------------------------------------------------
-async function loadProjects() {
-  const list = $("project-list");
-  list.replaceChildren();
-  if (!state.teamId) return;
-  if (!isMember()) {
-    list.append(el("li", { textContent: "You are not a member of this team." }));
-    return;
-  }
-  const projects = await api("GET", `/api/projects?team_id=${state.teamId}`);
-  for (const project of projects) {
-    const button = el("button", {
-      className: project.id === state.projectId ? "" : "outline",
-      textContent: project.name,
-      onclick: () => selectProject(project),
-    });
-    list.append(el("li", {}, button));
-  }
-  if (projects.length === 0) list.append(el("li", { textContent: "No projects yet." }));
-}
-
 async function selectProject(project) {
+  live.unsubscribe();
   state.projectId = project.id;
   state.projectName = project.name;
   state.projectDescription = project.description;
   state.keyword = "";
   $("task-search").value = "";
-  await loadProjects();
+  sidebar.render();
+  setTab("tasks");
   renderProject();
   await loadTasks();
-  live.subscribe(project.id);
 }
 
 function renderProject() {
@@ -199,22 +212,6 @@ function renderProject() {
   $("task-table").tBodies[0].replaceChildren();
 }
 
-$("new-project-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  try {
-    const form = new FormData(event.target);
-    await api("POST", "/api/projects", {
-      team_id: state.teamId,
-      name: form.get("name"),
-      description: form.get("description") || "",
-    });
-    event.target.reset();
-    await loadProjects();
-  } catch (error) {
-    report(error);
-  }
-});
-
 // ---- tasks -----------------------------------------------------------------
 const STATUSES = ["todo", "in_progress", "done"];
 
@@ -222,7 +219,10 @@ async function loadTasks(highlightId) {
   if (!state.projectId) return;
   const keyword = state.keyword?.trim();
   const query = keyword ? `?keyword=${encodeURIComponent(keyword)}` : "";
-  const tasks = await api("GET", `/api/projects/${state.projectId}/tasks${query}`);
+  const projectId = state.projectId;
+  const token = state.token;
+  const tasks = await api("GET", `/api/projects/${projectId}/tasks${query}`);
+  if (projectId !== state.projectId || token !== state.token || keyword !== state.keyword?.trim()) return;
   const body = $("task-table").tBodies[0];
   body.replaceChildren(
     ...tasks.map((task) => {
@@ -405,153 +405,15 @@ const live = {
   },
 };
 
-// ---- admin data viewer -----------------------------------------------------
+// ---- main views ------------------------------------------------------------
 function setTab(tab) {
+  if (tab === "tasks" && state.projectId && $("account-view").hidden) live.subscribe(state.projectId);
+  else live.unsubscribe();
   state.tab = tab;
-  for (const name of ["tasks", "members", "data"]) {
+  for (const name of ["tasks", "team"]) {
     $(`${name}-view`).hidden = tab !== name;
-    $(`tab-${name}`).className = tab === name ? "active" : "outline";
   }
 }
-
-$("tab-tasks").addEventListener("click", () => setTab("tasks"));
-$("tab-members").addEventListener("click", async () => {
-  setTab("members");
-  await renderMembers().catch(report);
-});
-$("tab-data").addEventListener("click", async () => {
-  setTab("data");
-  await loadTableList().catch(report);
-});
-
-// ---- members tab: change roles, add people ---------------------------------
-async function renderMembers() {
-  await loadMembers();
-  $("members-note").textContent = isSiteAdmin()
-    ? "As a site admin you can change roles and add users in any team."
-    : canManageMembers()
-      ? "Team admins can change roles and add members by email. A team always keeps at least one admin."
-      : "Members of this team. Only team admins can change roles.";
-
-  $("members-table").tBodies[0].replaceChildren(
-    ...state.members.map((m) => {
-      const role = el(
-        "select",
-        {},
-        el("option", { value: "member", textContent: "member" }),
-        el("option", { value: "admin", textContent: "admin" }),
-      );
-      role.value = m.role;
-      role.addEventListener("change", async () => {
-        try {
-          await api("PATCH", `/api/teams/${state.teamId}/members/${m.id}`, { role: role.value });
-          toast(`${m.username} is now ${role.value}`);
-          await loadTeams(); // our own role may have changed
-        } catch (error) {
-          report(error);
-          role.value = m.role;
-        }
-      });
-      return el(
-        "tr",
-        {},
-        el("td", { textContent: m.username }),
-        el("td", { textContent: m.email }),
-        el("td", canManageMembers() ? {} : { textContent: m.role }, ...(canManageMembers() ? [role] : [])),
-      );
-    }),
-  );
-
-  // Team admins and site admins can add by email.
-  $("add-member-email-form").hidden = !canManageMembers();
-
-  // Only site admins can list all users, so only they get the picker.
-  const form = $("add-member-form");
-  form.hidden = !isSiteAdmin();
-  if (isSiteAdmin()) {
-    const { users } = await api("GET", "/api/site-admin/users");
-    const inTeam = new Set(state.members.map((m) => String(m.id)));
-    const select = $("add-member-user");
-    select.replaceChildren(
-      ...users
-        .filter((u) => !inTeam.has(String(u.id)))
-        .map((u) => el("option", { value: u.id, textContent: `${u.username} (${u.email})` })),
-    );
-    form.querySelector("button").disabled = select.options.length === 0;
-  }
-}
-
-$("add-member-email-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  try {
-    await api("POST", `/api/teams/${state.teamId}/members`, {
-      email: new FormData(event.target).get("email"),
-    });
-    event.target.reset();
-    toast("Member added");
-    await renderMembers();
-  } catch (error) {
-    report(error);
-  }
-});
-
-$("add-member-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  try {
-    await api("POST", `/api/teams/${state.teamId}/members`, {
-      userId: new FormData(event.target).get("userId"),
-    });
-    await renderMembers();
-  } catch (error) {
-    report(error);
-  }
-});
-
-async function loadTableList() {
-  const { tables } = await api("GET", `/api/admin/teams/${state.teamId}/tables`);
-  const select = $("table-select");
-  const previous = select.value;
-  select.replaceChildren(...tables.map((t) => el("option", { value: t, textContent: t })));
-  if (tables.includes(previous)) select.value = previous;
-  state.page.offset = 0;
-  await loadTable();
-}
-
-async function loadTable() {
-  const { limit, offset } = state.page;
-  const name = $("table-select").value;
-  const data = await api(
-    "GET",
-    `/api/admin/teams/${state.teamId}/tables/${name}?limit=${limit}&offset=${offset}`,
-  );
-  state.page.count = data.rows.length;
-  const columns = data.rows[0] ? Object.keys(data.rows[0]) : [];
-  const table = $("data-table");
-  table.tHead.replaceChildren(el("tr", {}, ...columns.map((c) => el("th", { textContent: c }))));
-  table.tBodies[0].replaceChildren(
-    ...data.rows.map((row) =>
-      el("tr", {}, ...columns.map((c) => el("td", { textContent: row[c] ?? "" }))),
-    ),
-  );
-  $("page-info").textContent = data.rows.length
-    ? `rows ${offset + 1}-${offset + data.rows.length}`
-    : "no rows";
-  $("page-prev").disabled = offset === 0;
-  $("page-next").disabled = data.rows.length < limit;
-}
-
-$("table-select").addEventListener("change", () => {
-  state.page.offset = 0;
-  loadTable().catch(report);
-});
-$("page-prev").addEventListener("click", () => {
-  state.page.offset = Math.max(0, state.page.offset - state.page.limit);
-  loadTable().catch(report);
-});
-$("page-next").addEventListener("click", () => {
-  state.page.offset += state.page.limit;
-  loadTable().catch(report);
-});
 
 // ---- start -----------------------------------------------------------------
 async function start() {
