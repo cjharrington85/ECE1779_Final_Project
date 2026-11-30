@@ -7,7 +7,7 @@ export function showAuthForm(register = false) {
   $("auth-success").textContent = "";
 }
 
-export function initAuth({ api, state, start }) {
+export function initAuth({ api, state, start, onLogout }) {
   $("show-register").addEventListener("click", (event) => {
     event.preventDefault();
     showAuthForm(true);
@@ -54,4 +54,13 @@ export function initAuth({ api, state, start }) {
       $("auth-error").textContent = error.message;
     }
   });
+
+  return function logout(message = "") {
+    state.token = null;
+    state.user = null;
+    sessionStorage.clear();
+    showAuthForm();
+    $("auth-error").textContent = message;
+    onLogout();
+  };
 }

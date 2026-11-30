@@ -31,3 +31,12 @@ button.danger-solid { background: #c0392b; border-color: #c0392b; color: #fff; }
 #delete-dialog footer { display: flex; gap: .5rem; justify-content: flex-end; }
 #delete-dialog footer button { width: auto; }
 td button.small { padding: .15rem .6rem; margin: 0; width: auto; font-size: .85rem; }
+
+#account-view { max-width: 28rem; margin-inline: auto; }
+#account-settings { display: flex; padding: .5rem; }
+#account-view > button, #profile-save { width: 100%; }
+#account-view .settings-label { color: var(--pico-muted-color); margin-bottom: .25rem; }
+#account-view #logout { display: block; width: auto; margin-inline: auto; border-color: transparent; }
+#account-error:empty, #password-error:empty { display: none; }
+#password-dialog article { width: min(28rem, calc(100vw - 2rem)); }
+#password-dialog footer { display: flex; gap: .5rem; justify-content: flex-end; }

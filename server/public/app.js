@@ -1,4 +1,5 @@
-import { initAuth, showAuthForm } from "./auth.js";
+import { initAuth } from "./auth.js";
+import { initUser } from "./user.js";
 
 // ---- state -----------------------------------------------------------------
 // The JWT lives in sessionStorage so a page refresh keeps you logged in but
@@ -65,87 +66,18 @@ const canViewMembers = () => isMember() || isSiteAdmin();
 const isMember = () => Boolean(currentTeam()?.role);
 
 // ---- auth ------------------------------------------------------------------
-initAuth({ api, state, start });
+const logout = initAuth({ api, state, start, onLogout() {
+  live.close();
+  resetUserView();
+  showView();
+} });
+const resetUserView = initUser({ api, state, logout, toast });
 
 function showView() {
   const loggedIn = Boolean(state.token);
   $("auth-view").hidden = loggedIn;
   $("app-view").hidden = !loggedIn;
 }
-
-function logout(message = "") {
-  state.token = null;
-  state.user = null;
-  sessionStorage.clear();
-  live.close();
-  showAuthForm();
-  $("auth-error").textContent = message;
-  showView();
-}
-
-$("logout").addEventListener("click", () => logout());
-
-$("password-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const form = new FormData(event.target);
-  try {
-    await api("PATCH", "/api/users/me/password", {
-      currentPassword: form.get("currentPassword"),
-      newPassword: form.get("newPassword"),
-    });
-    event.target.reset();
-    event.target.hidden = true;
-    toast("Password updated");
-  } catch (error) {
-    report(error);
-  }
-});
-
-// Deleting the account needs the password again: it is verified through the
-// login endpoint with plain fetch (api() would treat a 401 as an expired session).
-$("delete-account").addEventListener("click", () => {
-  $("delete-error").textContent = "";
-  $("delete-form").reset();
-  $("delete-dialog").showModal();
-});
-
-$("delete-cancel").addEventListener("click", () => $("delete-dialog").close());
-
-$("delete-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = $("delete-confirm");
-  button.disabled = true;
-  try {
-    const check = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email: state.user.email,
-        password: new FormData(event.target).get("password"),
-      }),
-    });
-    if (!check.ok) throw new Error("Password is incorrect");
-
-    await api("DELETE", "/api/users/me");
-    $("delete-dialog").close();
-    logout("Your account was deleted.");
-  } catch (error) {
-    $("delete-error").textContent = error.message;
-  } finally {
-    button.disabled = false;
-  }
-});
-
-$("change-password").addEventListener("click", () => {
-  const form = $("password-form");
-  form.hidden = !form.hidden;
-  if (!form.hidden) form.elements.currentPassword.focus();
-});
-
-$("password-cancel").addEventListener("click", () => {
-  $("password-form").reset();
-  $("password-form").hidden = true;
-});
 
 // ---- teams -----------------------------------------------------------------
 async function loadTeams() {
@@ -625,8 +557,7 @@ $("page-next").addEventListener("click", () => {
 async function start() {
   showView();
   if (!state.token) return;
-  $("whoami").textContent = state.user?.username ?? "";
-  $("delete-account").hidden = isSiteAdmin(); // site admin accounts are managed by the deployment
+  resetUserView();
   setTab("tasks");
   live.connect();
   await loadTeams().catch(report);
