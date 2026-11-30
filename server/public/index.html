@@ -38,18 +38,17 @@
         <ul>
           <li><span id="live-status" class="badge off">offline</span></li>
           <li id="whoami"></li>
+          <li><button id="change-password" class="outline secondary">Change password</button></li>
           <li><button id="logout" class="outline secondary">Log out</button></li>
         </ul>
       </nav>
 
-      <details id="account-panel">
-        <summary>Change password</summary>
-        <form id="password-form" class="inline">
-          <input name="currentPassword" type="password" placeholder="Current password" autocomplete="current-password" required>
-          <input name="newPassword" type="password" placeholder="New password" minlength="8" maxlength="72" autocomplete="new-password" required>
-          <button type="submit" class="secondary">Update</button>
-        </form>
-      </details>
+      <form id="password-form" class="inline" hidden>
+        <input name="currentPassword" type="password" placeholder="Current password" autocomplete="current-password" required>
+        <input name="newPassword" type="password" placeholder="New password" minlength="8" maxlength="72" autocomplete="new-password" required>
+        <button type="submit" class="secondary">Update</button>
+        <button type="button" id="password-cancel" class="outline secondary">Cancel</button>
+      </form>
 
       <div class="grid">
         <label>Team

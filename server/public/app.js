@@ -125,11 +125,22 @@ $("password-form").addEventListener("submit", async (event) => {
       newPassword: form.get("newPassword"),
     });
     event.target.reset();
-    $("account-panel").open = false;
+    event.target.hidden = true;
     toast("Password updated");
   } catch (error) {
     report(error);
   }
+});
+
+$("change-password").addEventListener("click", () => {
+  const form = $("password-form");
+  form.hidden = !form.hidden;
+  if (!form.hidden) form.elements.currentPassword.focus();
+});
+
+$("password-cancel").addEventListener("click", () => {
+  $("password-form").reset();
+  $("password-form").hidden = true;
 });
 
 // ---- teams -----------------------------------------------------------------
