@@ -2,6 +2,7 @@ import { initAuth } from "./auth.js";
 import { initUser } from "./user.js";
 import { initSidebar } from "./sidebar.js";
 import { initTeam } from "./team.js";
+import { initProject } from "./project.js";
 
 // ---- state -----------------------------------------------------------------
 // The JWT lives in sessionStorage so a page refresh keeps you logged in but
@@ -70,6 +71,7 @@ const logout = initAuth({ api, state, start, onLogout() {
   live.close();
   sidebar.reset();
   teamUI.reset();
+  projectUI.reset();
   state.teamId = null;
   state.projectId = null;
   resetUserView();
@@ -87,6 +89,8 @@ function showView() {
 let navigation = 0;
 const sidebar = initSidebar({ api, state, el, report,
   onProject: openProject,
+  onProjectInfo: openProjectInfo,
+  onDeleteProject: (teamId, project) => projectUI.confirmDelete(teamId, project),
   onTeam: openTeam,
   onNewProject: (teamId) => teamUI.newProject(teamId),
   onDeleteTeam: (teamId) => teamUI.confirmDelete(teamId),
@@ -114,12 +118,44 @@ const teamUI = initTeam({ api, state, el, sidebar, report, toast,
     }
     updateTeamPermissions();
     if (state.tab === "team") await teamUI.render();
+    else if (state.tab === "project" && state.projectId) await projectUI.render(state.teamId, state.projectId);
     else {
       await teamUI.loadMembers();
       if (state.tab === "tasks" && state.projectId) await loadTasks();
     }
   },
 });
+
+const projectUI = initProject({ api, state, sidebar, toast,
+  onUpdated: (project) => {
+    if (state.projectId !== project.id) return;
+    state.projectName = project.name;
+    state.projectDescription = project.description;
+    if (state.tab === "tasks") {
+      $("project-title").textContent = project.name;
+      $("project-description").textContent = project.description || "";
+      $("project-description").hidden = !project.description;
+    }
+  },
+  onDeleted: async (teamId, projectId) => {
+    if (state.projectId !== projectId) return;
+    navigation++;
+    await onTeamChanged("team");
+  },
+});
+
+async function openProjectInfo(teamId, project) {
+  const version = ++navigation;
+  resetUserView();
+  state.teamId = teamId;
+  await onTeamChanged("project");
+  if (version !== navigation || !state.token) return;
+  state.projectId = project.id;
+  state.projectName = project.name;
+  state.projectDescription = project.description;
+  sidebar.render();
+  await projectUI.render(teamId, project.id);
+}
 
 async function openProject(teamId, project) {
   const request = ++navigation;
@@ -169,9 +205,11 @@ function updateTeamPermissions() {
 $("account-settings").addEventListener("click", () => {
   navigation++;
   teamUI.reset();
+  projectUI.reset();
   if ($("account-view").hidden && state.tab === "tasks" && state.projectId) live.subscribe(state.projectId);
   else live.unsubscribe();
   if ($("account-view").hidden && state.tab === "team") teamUI.render().catch(report);
+  if ($("account-view").hidden && state.tab === "project" && state.projectId) projectUI.render(state.teamId, state.projectId).catch(report);
 });
 $("home-link").addEventListener("click", () => {
   if (state.tab === "tasks" && state.projectId) live.subscribe(state.projectId);
@@ -410,7 +448,7 @@ function setTab(tab) {
   if (tab === "tasks" && state.projectId && $("account-view").hidden) live.subscribe(state.projectId);
   else live.unsubscribe();
   state.tab = tab;
-  for (const name of ["tasks", "team"]) {
+  for (const name of ["tasks", "team", "project"]) {
     $(`${name}-view`).hidden = tab !== name;
   }
 }

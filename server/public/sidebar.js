@@ -1,16 +1,18 @@
 const $ = (id) => document.getElementById(id);
 
-export function initSidebar({ api, state, el, report, onProject, onTeam, onNewProject, onDeleteTeam }) {
+export function initSidebar({ api, state, el, report, onProject, onTeam, onNewProject, onDeleteTeam, onProjectInfo, onDeleteProject }) {
   const expanded = new Set();
   const projects = new Map();
   let version = 0;
   let menuTeamId = null;
+  let menuProject = null;
   let menuButton = null;
 
   function closeMenu(focus = false) {
     $("team-menu").hidden = true;
     if (focus) menuButton?.focus();
     menuTeamId = null;
+    menuProject = null;
   }
 
   function openMenu(event, team, button) {
@@ -18,6 +20,10 @@ export function initSidebar({ api, state, el, report, onProject, onTeam, onNewPr
     event.stopPropagation();
     closeMenu();
     menuTeamId = team.id;
+    $("team-information").hidden = false;
+    $("project-information").hidden = true;
+    $("project-menu-delete").hidden = true;
+    $("team-menu").setAttribute("aria-label", "Team actions");
     menuButton = button;
     $("team-menu-project").hidden = team.role !== "admin";
     $("team-menu-delete").hidden = team.role !== "admin";
@@ -28,6 +34,33 @@ export function initSidebar({ api, state, el, report, onProject, onTeam, onNewPr
     menu.style.top = `${Math.max(0, Math.min(event.type === "contextmenu" ? event.clientY : rect.bottom, innerHeight - menu.offsetHeight))}px`;
     $("team-information").focus();
   }
+
+  function openProjectMenu(event, team, project, button) {
+    openMenu(event, team, button);
+    menuProject = project;
+    $("team-information").hidden = true;
+    $("team-menu-project").hidden = true;
+    $("team-menu-delete").hidden = true;
+    $("project-information").hidden = false;
+    $("project-menu-delete").hidden = team.role !== "admin";
+    const menu = $("team-menu");
+    menu.setAttribute("aria-label", "Project actions");
+    menu.style.left = `${Math.max(0, Math.min(event.clientX, innerWidth - menu.offsetWidth))}px`;
+    menu.style.top = `${Math.max(0, Math.min(event.clientY, innerHeight - menu.offsetHeight))}px`;
+    $("project-information").focus();
+  }
+  $("project-information").addEventListener("click", () => {
+    const teamId = menuTeamId;
+    const project = menuProject;
+    closeMenu(true);
+    return onProjectInfo(teamId, project).catch(report);
+  });
+  $("project-menu-delete").addEventListener("click", () => {
+    const teamId = menuTeamId;
+    const project = menuProject;
+    closeMenu(true);
+    onDeleteProject(teamId, project);
+  });
 
   $("team-information").addEventListener("click", () => {
     const teamId = menuTeamId;
@@ -103,6 +136,7 @@ export function initSidebar({ api, state, el, report, onProject, onTeam, onNewPr
             type: "button", className: "project-button outline secondary", textContent: project.name,
             onclick: () => onProject(team.id, project).catch(report),
           });
+          button.addEventListener("contextmenu", (event) => openProjectMenu(event, team, project, button));
           button.setAttribute("data-sidebar-key", `project-${team.id}-${project.id}`);
           if (state.teamId === team.id && state.projectId === project.id) button.setAttribute("aria-current", "page");
           children.append(el("li", {}, button));

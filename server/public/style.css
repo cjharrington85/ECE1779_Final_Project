@@ -112,3 +112,17 @@ td button.small { padding: .15rem .6rem; margin: 0; width: auto; font-size: .85r
 #members-table .member-joined { display: block; margin-top: .2rem; color: var(--pico-muted-color); font-size: .7rem; }
 
 #team-name-save { width: 100%; }
+
+#main-view:has(#project-view:not([hidden])) { max-width: 28rem; margin-inline: auto; }
+#main-view:has(#project-view:not([hidden])) > #team-title { display: none; }
+#project-view .project-summary { color: var(--pico-muted-color); font-size: .875rem; margin-bottom: 1.5rem; }
+#project-view > section { padding-block: 1.25rem; border-top: 1px solid var(--pico-muted-border-color); }
+#project-view h3 { font-size: 1rem; }
+#project-info-form { display: grid; gap: 1.25rem; margin: 0; }
+#project-info-form dl { display: grid; gap: 1.25rem; margin: 0; }
+#project-info-form input, #project-info-form textarea { margin: .375rem 0 0; }
+#project-info-form label, #project-view dt { display: block; margin: 0; color: var(--pico-color); font-size: 1rem; font-weight: 400; line-height: var(--pico-line-height); }
+#project-view dd { margin: .375rem 0 0; overflow-wrap: anywhere; }
+#project-info-save { width: 100%; margin: .25rem 0 0; }
+#project-info-error:empty { display: none; }
+#team-menu #project-menu-delete { margin-top: .25rem; padding-top: .6rem; border-top: 1px solid var(--pico-muted-border-color); border-radius: 0; }

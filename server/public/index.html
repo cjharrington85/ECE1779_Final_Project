@@ -97,6 +97,23 @@
             <p id="task-empty" hidden>No tasks yet.</p>
       </section>
 
+      <section id="project-view" hidden aria-label="Project information">
+        <p class="project-summary">Your role: <span id="project-role"></span></p>
+        <section aria-labelledby="project-info-title">
+          <div class="section-heading"><h3 id="project-info-title">Project Information</h3></div>
+          <p id="project-info-error" class="error" role="alert"></p>
+          <form id="project-info-form">
+            <label>Project Name<input name="name" required readonly></label>
+            <label>Description<textarea name="description" rows="3" readonly></textarea></label>
+            <dl>
+              <div><dt>Team</dt><dd id="project-info-team"></dd></div>
+              <div><dt>Created</dt><dd id="project-info-created"></dd></div>
+            </dl>
+            <button id="project-info-save" type="submit" disabled hidden>Save changes</button>
+          </form>
+        </section>
+      </section>
+
       <section id="team-view" hidden aria-label="Team details">
         <p id="team-error" class="error" role="alert"></p>
         <section aria-labelledby="team-info-title">
@@ -135,6 +152,8 @@
   <div id="team-menu" role="menu" aria-label="Team actions" hidden>
     <button id="team-information" role="menuitem" class="outline secondary">Team information</button>
     <button id="team-menu-project" role="menuitem" class="outline secondary" hidden>New project</button>
+    <button id="project-information" role="menuitem" class="outline secondary" hidden>Project information</button>
+    <button id="project-menu-delete" role="menuitem" class="outline secondary danger" hidden>Delete project</button>
     <button id="team-menu-delete" role="menuitem" class="outline secondary danger" hidden>Delete team</button>
   </div>
 
@@ -142,6 +161,20 @@
     <button id="member-change-role" role="menuitem" class="outline secondary">Change role</button>
     <button id="member-remove" role="menuitem" class="outline secondary danger" hidden>Remove member</button>
   </div>
+
+  <dialog id="delete-project-dialog" class="team-dialog" aria-labelledby="delete-project-title">
+    <article>
+      <h3 id="delete-project-title">Delete project?</h3>
+      <form id="delete-project-form">
+        <p id="delete-project-message"></p>
+        <p id="delete-project-error" class="error" role="alert"></p>
+        <footer>
+          <button type="button" class="outline secondary" data-close-dialog="delete-project-dialog">Cancel</button>
+          <button id="delete-project-confirm" type="submit" class="danger-solid">Delete project</button>
+        </footer>
+      </form>
+    </article>
+  </dialog>
 
   <dialog id="new-team-dialog" class="team-dialog" aria-labelledby="new-team-title">
     <article>
