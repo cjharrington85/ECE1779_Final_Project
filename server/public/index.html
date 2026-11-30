@@ -17,16 +17,16 @@
           <input name="email" type="email" placeholder="Email" autocomplete="email" required>
           <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
           <button type="submit">Log in</button>
+          <p>Don't have an account? <a href="#register" id="show-register">Sign up</a></p>
         </form>
-        <details>
-          <summary>Create an account</summary>
-          <form id="register-form">
-            <input name="username" placeholder="Username" autocomplete="username" required>
-            <input name="email" type="email" placeholder="Email" autocomplete="email" required>
-            <input name="password" type="password" placeholder="Password (8+ characters)" minlength="8" autocomplete="new-password" required>
-            <button type="submit" class="secondary">Register</button>
-          </form>
-        </details>
+        <form id="register-form" hidden>
+          <input name="username" placeholder="Username" autocomplete="username" required>
+          <input name="email" type="email" placeholder="Email" autocomplete="email" required>
+          <input name="password" type="password" placeholder="Password (8+ characters)" minlength="8" autocomplete="new-password" required>
+          <button type="submit" class="secondary">Register</button>
+          <p>Already have an account? <a href="#login" id="show-login">Log in</a></p>
+        </form>
+        <p id="auth-success" role="status"></p>
         <p id="auth-error" class="error" role="alert"></p>
       </article>
     </section>

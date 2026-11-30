@@ -65,6 +65,23 @@ const canViewMembers = () => isMember() || isSiteAdmin();
 const isMember = () => Boolean(currentTeam()?.role);
 
 // ---- auth ------------------------------------------------------------------
+function showAuthForm(register = false) {
+  $("login-form").hidden = register;
+  $("register-form").hidden = !register;
+  $("auth-error").textContent = "";
+  $("auth-success").textContent = "";
+}
+
+$("show-register").addEventListener("click", (event) => {
+  event.preventDefault();
+  showAuthForm(true);
+});
+
+$("show-login").addEventListener("click", (event) => {
+  event.preventDefault();
+  showAuthForm();
+});
+
 function showView() {
   const loggedIn = Boolean(state.token);
   $("auth-view").hidden = loggedIn;
@@ -76,6 +93,7 @@ function logout(message = "") {
   state.user = null;
   sessionStorage.clear();
   live.close();
+  showAuthForm();
   $("auth-error").textContent = message;
   showView();
 }
@@ -110,7 +128,8 @@ $("register-form").addEventListener("submit", async (event) => {
       password: form.get("password"),
     });
     event.target.reset();
-    $("auth-error").textContent = "Account created. You can log in now.";
+    showAuthForm();
+    $("auth-success").textContent = "Account created. You can log in now.";
   } catch (error) {
     $("auth-error").textContent = error.message;
   }

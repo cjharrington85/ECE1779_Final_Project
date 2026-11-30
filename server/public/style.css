@@ -1,4 +1,9 @@
 .hidden, [hidden] { display: none !important; }
+#auth-view { min-height: calc(100dvh - 2 * var(--pico-block-spacing-vertical)); display: grid; place-items: center; }
+#auth-view > article { width: 100%; max-width: 28rem; margin: 0; }
+#auth-view h1, #auth-view form > p { text-align: center; }
+#auth-success { color: #2e8b57; }
+#auth-success:empty, #auth-error:empty { display: none; }
 .error { color: #c0392b; min-height: 1.5em; }
 .inline { display: flex; gap: .5rem; align-items: center; }
 .inline input, .inline select { margin-bottom: 0; }
