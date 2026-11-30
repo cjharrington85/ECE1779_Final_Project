@@ -8,6 +8,7 @@ const state = {
   token: sessionStorage.getItem("token"),
   user: JSON.parse(sessionStorage.getItem("user") || "null"),
   teams: [],
+  members: [],
   teamId: null,
   projectId: null,
   tab: "tasks",
@@ -53,7 +54,13 @@ function report(error) {
 }
 
 const currentTeam = () => state.teams.find((t) => t.id === state.teamId);
+const isSiteAdmin = () => Boolean(state.user?.is_site_admin);
+// Real team admin: may create projects and use the data viewer.
 const isAdmin = () => currentTeam()?.role === "admin";
+// Team admins and site admins may change roles.
+const canManageMembers = () => isAdmin() || isSiteAdmin();
+// Site admins can open teams they do not belong to; those have no role.
+const isMember = () => Boolean(currentTeam()?.role);
 
 // ---- auth ------------------------------------------------------------------
 function showView() {
@@ -113,10 +120,16 @@ $("logout").addEventListener("click", () => logout());
 async function loadTeams() {
   const data = await api("GET", "/api/teams");
   state.teams = data.teams;
+  if (isSiteAdmin()) {
+    // Site admins see every team; teams they are not in have no role.
+    const all = await api("GET", "/api/site-admin/teams");
+    const own = new Map(state.teams.map((t) => [t.id, t]));
+    state.teams = all.teams.map((t) => own.get(t.id) ?? { ...t, role: null });
+  }
   const select = $("team-select");
   select.replaceChildren(
     ...state.teams.map((t) =>
-      el("option", { value: t.id, textContent: `${t.name} (${t.role})` }),
+      el("option", { value: t.id, textContent: `${t.name} (${t.role ?? "site admin"})` }),
     ),
   );
   if (!state.teams.some((t) => t.id === state.teamId)) {
@@ -130,11 +143,16 @@ async function onTeamChanged() {
   state.projectId = null;
   live.unsubscribe();
   $("tab-data").hidden = !isAdmin();
+  $("tab-members").hidden = !canManageMembers();
   $("new-project-form").hidden = !isAdmin();
   if (state.tab === "data" && !isAdmin()) setTab("tasks");
+  if (state.tab === "members" && !canManageMembers()) setTab("tasks");
+  // A site admin outside the team cannot see its projects, only its members.
+  if (!isMember() && state.tab === "tasks") setTab("members");
   renderProject();
-  await loadProjects();
+  await Promise.all([loadProjects(), loadMembers()]);
   if (state.tab === "data") await loadTableList();
+  if (state.tab === "members") await renderMembers();
 }
 
 $("team-select").addEventListener("change", async (event) => {
@@ -156,11 +174,33 @@ $("new-team-form").addEventListener("submit", async (event) => {
   }
 });
 
+// ---- members and assignment -------------------------------------------------
+async function loadMembers() {
+  state.members = [];
+  if (!state.teamId) return;
+  const data = await api("GET", `/api/teams/${state.teamId}/members`);
+  state.members = data.members;
+  fillAssigneeSelect($("new-task-assignee"), null);
+}
+
+// Options: Unassigned plus every team member. Values are user IDs or "".
+function fillAssigneeSelect(select, selectedId) {
+  select.replaceChildren(
+    el("option", { value: "", textContent: "Unassigned" }),
+    ...state.members.map((m) => el("option", { value: m.id, textContent: m.username })),
+  );
+  select.value = selectedId == null ? "" : String(selectedId);
+}
+
 // ---- projects --------------------------------------------------------------
 async function loadProjects() {
   const list = $("project-list");
   list.replaceChildren();
   if (!state.teamId) return;
+  if (!isMember()) {
+    list.append(el("li", { textContent: "You are not a member of this team." }));
+    return;
+  }
   const projects = await api("GET", `/api/projects?team_id=${state.teamId}`);
   for (const project of projects) {
     const button = el("button", {
@@ -221,13 +261,21 @@ async function loadTasks(highlightId) {
           status.value = task.status;
         }),
       );
+      const assignee = el("select", { title: "Assignee" });
+      fillAssigneeSelect(assignee, task.assignee_id);
+      assignee.addEventListener("change", () =>
+        api("PATCH", `/api/tasks/${task.id}`, { assignee_id: assignee.value || null }).catch((e) => {
+          report(e);
+          assignee.value = task.assignee_id == null ? "" : String(task.assignee_id);
+        }),
+      );
       const row = el(
         "tr",
         {},
         el("td", { textContent: task.title }),
         el("td", {}, status),
         el("td", { textContent: task.priority }),
-        el("td", { textContent: task.assignee_id ?? "-" }),
+        el("td", {}, assignee),
         el("td", { textContent: task.due_date ? task.due_date.slice(0, 10) : "-" }),
       );
       if (String(task.id) === String(highlightId)) row.className = "flash";
@@ -245,6 +293,7 @@ $("new-task-form").addEventListener("submit", async (event) => {
     await api("POST", `/api/projects/${state.projectId}/tasks`, {
       title: form.get("title"),
       priority: form.get("priority"),
+      assignee_id: form.get("assignee_id") || null,
     });
     event.target.reset();
     // The WebSocket event also refreshes the list; refetch here in case it is offline.
@@ -356,16 +405,84 @@ const live = {
 // ---- admin data viewer -----------------------------------------------------
 function setTab(tab) {
   state.tab = tab;
-  $("tasks-view").hidden = tab !== "tasks";
-  $("data-view").hidden = tab !== "data";
-  $("tab-tasks").className = tab === "tasks" ? "active" : "outline";
-  $("tab-data").className = tab === "data" ? "active" : "outline";
+  for (const name of ["tasks", "members", "data"]) {
+    $(`${name}-view`).hidden = tab !== name;
+    $(`tab-${name}`).className = tab === name ? "active" : "outline";
+  }
 }
 
 $("tab-tasks").addEventListener("click", () => setTab("tasks"));
+$("tab-members").addEventListener("click", async () => {
+  setTab("members");
+  await renderMembers().catch(report);
+});
 $("tab-data").addEventListener("click", async () => {
   setTab("data");
   await loadTableList().catch(report);
+});
+
+// ---- members tab: change roles, add people ---------------------------------
+async function renderMembers() {
+  await loadMembers();
+  $("members-note").textContent = isSiteAdmin()
+    ? "As a site admin you can change roles and add users in any team."
+    : "Team admins can change roles. A team always keeps at least one admin.";
+
+  $("members-table").tBodies[0].replaceChildren(
+    ...state.members.map((m) => {
+      const role = el(
+        "select",
+        {},
+        el("option", { value: "member", textContent: "member" }),
+        el("option", { value: "admin", textContent: "admin" }),
+      );
+      role.value = m.role;
+      role.addEventListener("change", async () => {
+        try {
+          await api("PATCH", `/api/teams/${state.teamId}/members/${m.id}`, { role: role.value });
+          toast(`${m.username} is now ${role.value}`);
+          await loadTeams(); // our own role may have changed
+        } catch (error) {
+          report(error);
+          role.value = m.role;
+        }
+      });
+      return el(
+        "tr",
+        {},
+        el("td", { textContent: m.username }),
+        el("td", { textContent: m.email }),
+        el("td", {}, role),
+      );
+    }),
+  );
+
+  // Only site admins can list all users, so only they get the add form.
+  const form = $("add-member-form");
+  form.hidden = !isSiteAdmin();
+  if (isSiteAdmin()) {
+    const { users } = await api("GET", "/api/site-admin/users");
+    const inTeam = new Set(state.members.map((m) => String(m.id)));
+    const select = $("add-member-user");
+    select.replaceChildren(
+      ...users
+        .filter((u) => !inTeam.has(String(u.id)))
+        .map((u) => el("option", { value: u.id, textContent: `${u.username} (${u.email})` })),
+    );
+    form.querySelector("button").disabled = select.options.length === 0;
+  }
+}
+
+$("add-member-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await api("POST", `/api/teams/${state.teamId}/members`, {
+      userId: new FormData(event.target).get("userId"),
+    });
+    await renderMembers();
+  } catch (error) {
+    report(error);
+  }
 });
 
 async function loadTableList() {

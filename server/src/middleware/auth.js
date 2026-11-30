@@ -30,7 +30,7 @@ async function authenticate(req, res, next) {
     }
 
     // Confirm the user still exists in PostgreSQL
-    const result = await pool.query("SELECT id FROM users WHERE id = $1", [
+    const result = await pool.query("SELECT id, is_site_admin FROM users WHERE id = $1", [
       decoded.id,
     ]);
 
@@ -43,6 +43,7 @@ async function authenticate(req, res, next) {
     // Make the user ID available to protected routes
     req.user = {
       id: decoded.id,
+      isSiteAdmin: result.rows[0].is_site_admin,
     };
 
     next();

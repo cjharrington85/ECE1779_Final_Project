@@ -16,6 +16,7 @@ CREATE TABLE users (
     email         TEXT        NOT NULL,
     username      TEXT        NOT NULL,
     password_hash TEXT        NOT NULL,  -- bcrypt/argon2 hash, never plaintext
+    is_site_admin BOOLEAN     NOT NULL DEFAULT false,  -- may manage roles in every team
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 -- Case-insensitive uniqueness

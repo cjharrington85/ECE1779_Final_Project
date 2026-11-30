@@ -135,6 +135,21 @@ A dependency-free web UI lives in [server/public/](server/public/) and is served
 - **Log in / register** through the existing `/api/auth` routes. The JWT is kept in `sessionStorage`.
 - **Tasks:** pick a team and project, add tasks, change status. The page opens a WebSocket (`auth`, then `subscribe`) and shows a toast and refreshes the list on every task event. It reconnects with backoff and refetches after reconnecting, because events are not replayed.
 - **Team data (admins only):** a read-only, paginated viewer for `team_members`, `users` (members of the team, no password hash), `projects` and `tasks`. It uses `GET /api/admin/teams/:teamId/tables[/:name]`, which requires the caller to be an admin of that team, uses fixed whitelisted queries, and filters everything by team. Admins never see other teams' data.
+- **Assigning tasks:** every task row and the new-task form have an assignee dropdown listing the team's members (or "Unassigned"). The API already validated that assignees belong to the team.
+- **Members tab:** team admins and site admins can change a member's role. Site admins can also add any user to any team.
 - `GET /api/projects?team_id=` lists a team's projects for any team member (added for the UI).
 
 Run `node src/index.js` from `server` and open `http://localhost:3000/`.
+
+### Site admin
+
+`users.is_site_admin` marks a site-wide admin. A site admin can list every team and user (`/api/site-admin/teams`, `/api/site-admin/users`), and view members, add members, and change roles in any team without belonging to it, using the same `/api/teams/:teamId/members` routes. The last-admin protection still applies. The flag can only be set directly in the database; there is no API for it.
+
+Existing databases need the migration once (fresh installs get the column from `db/init/001_schema.sql`):
+
+```
+docker exec -i <db-container> psql -U taskapp -d taskapp < db/migrations/002_site_admin.sql
+docker exec <db-container> psql -U taskapp -d taskapp -c "UPDATE users SET is_site_admin = true WHERE email = 'you@example.com'"
+```
+
+The flag is read from the database on every request, but the UI learns it at login, so log out and in again after being promoted.

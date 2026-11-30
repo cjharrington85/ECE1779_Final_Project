@@ -74,7 +74,7 @@ router.post("/login", async (req, res) => {
     }
 
     const result = await pool.query(
-      `SELECT id, username, email, password_hash
+      `SELECT id, username, email, password_hash, is_site_admin
        FROM users
        WHERE lower(email) = lower($1)`,
       [email.trim()],
@@ -109,6 +109,7 @@ router.post("/login", async (req, res) => {
         id: user.id,
         username: user.username,
         email: user.email,
+        is_site_admin: user.is_site_admin,
       },
     });
   } catch (error) {

@@ -54,6 +54,7 @@
 
       <div id="tabs" role="group">
         <button id="tab-tasks" class="active">Tasks</button>
+        <button id="tab-members" class="outline" hidden>Members</button>
         <button id="tab-data" class="outline" hidden>Team data (admin)</button>
       </div>
 
@@ -72,6 +73,7 @@
             <h3 id="project-title">Select a project</h3>
             <form id="new-task-form" class="inline" hidden>
               <input name="title" placeholder="New task title" required>
+              <select name="assignee_id" id="new-task-assignee" title="Assignee"></select>
               <select name="priority">
                 <option>low</option><option selected>medium</option><option>high</option><option>urgent</option>
               </select>
@@ -86,6 +88,21 @@
             <p id="task-empty" hidden>No tasks yet.</p>
           </div>
         </div>
+      </section>
+
+      <!-- Members tab (team admins and site admins) -->
+      <section id="members-view" hidden>
+        <p id="members-note"></p>
+        <div class="scroll">
+          <table id="members-table">
+            <thead><tr><th>User</th><th>Email</th><th>Role</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <form id="add-member-form" class="inline" hidden>
+          <select name="userId" id="add-member-user" required></select>
+          <button type="submit" class="secondary">Add to team</button>
+        </form>
       </section>
 
       <!-- Admin data viewer tab -->
