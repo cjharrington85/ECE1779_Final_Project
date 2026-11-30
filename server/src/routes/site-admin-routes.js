@@ -32,7 +32,7 @@ router.get("/teams", async (req, res, next) => {
 router.get("/users", async (req, res, next) => {
   try {
     const result = await pool.query(
-      `SELECT id, username, email, is_site_admin, created_at
+      `SELECT id, username, email, created_at
        FROM users
        ORDER BY username`,
     );

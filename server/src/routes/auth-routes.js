@@ -1,6 +1,7 @@
 const express = require("express");
 const bcrypt = require("bcrypt");
 const { pool } = require("../db");
+const { isSiteAdminEmail } = require("../site-admin");
 
 const router = express.Router();
 
@@ -74,7 +75,7 @@ router.post("/login", async (req, res) => {
     }
 
     const result = await pool.query(
-      `SELECT id, username, email, password_hash, is_site_admin
+      `SELECT id, username, email, password_hash
        FROM users
        WHERE lower(email) = lower($1)`,
       [email.trim()],
@@ -109,7 +110,7 @@ router.post("/login", async (req, res) => {
         id: user.id,
         username: user.username,
         email: user.email,
-        is_site_admin: user.is_site_admin,
+        is_site_admin: isSiteAdminEmail(user.email),
       },
     });
   } catch (error) {

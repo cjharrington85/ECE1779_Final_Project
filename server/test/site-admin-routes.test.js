@@ -9,10 +9,11 @@ const {
   testEndpointAuthentication,
 } = require("./route-test-support");
 
-// The outsider is an admin of team 2 only; make them a site admin.
+// The site admin is whichever account matches SITE_ADMIN_EMAIL, compared
+// case-insensitively and ignoring spaces. Use the outsider (admin of team 2 only).
+process.env.SITE_ADMIN_EMAIL = "  Outsider@Example.test ";
 const siteAdmin = outsider;
-const makeSiteAdmin = () =>
-  queryRows("UPDATE users SET is_site_admin = true WHERE id = $1", [siteAdmin]);
+const makeSiteAdmin = async () => {};
 
 testEndpointAuthentication("GET", "/api/site-admin/teams");
 testEndpointAuthentication("GET", "/api/site-admin/users");
@@ -41,7 +42,6 @@ test("site admin lists every user without password hashes", async () => {
   const { users } = await request("GET", "/api/site-admin/users", 200, { user: siteAdmin });
   assert.equal(users.length, 3);
   for (const user of users) assert.equal("password_hash" in user, false);
-  assert.equal(users.find((u) => u.id === siteAdmin).is_site_admin, true);
 });
 
 test("site admin can view, add, promote and demote in a team they do not belong to", async () => {
@@ -75,12 +75,36 @@ test("site admin still cannot demote the last team admin", async () => {
   });
 });
 
-test("the flag is not granted by being a team admin or settable through the API", async () => {
+test("the role comes from configuration, not from the database or the request", async () => {
   await request("GET", "/api/site-admin/users", 403, { user: admin });
   await request("PATCH", "/api/users/me", 400, {
     user: member,
     body: { is_site_admin: true },
   });
-  const [row] = await queryRows("SELECT is_site_admin FROM users WHERE id = $1", [member]);
-  assert.equal(row.is_site_admin, false);
+});
+
+test("with no SITE_ADMIN_EMAIL configured nobody is a site admin", async () => {
+  const saved = process.env.SITE_ADMIN_EMAIL;
+  delete process.env.SITE_ADMIN_EMAIL;
+  try {
+    await request("GET", "/api/site-admin/users", 403, { user: siteAdmin });
+  } finally {
+    process.env.SITE_ADMIN_EMAIL = saved;
+  }
+});
+
+test("login reports the site admin flag only for the configured account", async () => {
+  const bcrypt = require("bcrypt");
+  const hash = await bcrypt.hash("password-123", 4);
+  await queryRows("UPDATE users SET password_hash = $1", [hash]);
+  for (const [email, expected] of [
+    ["outsider@example.test", true],
+    ["admin@example.test", false],
+  ]) {
+    const body = await request("POST", "/api/auth/login", 200, {
+      user: null,
+      body: { email, password: "password-123" },
+    });
+    assert.equal(body.user.is_site_admin, expected);
+  }
 });

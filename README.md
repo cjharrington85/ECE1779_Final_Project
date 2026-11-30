@@ -143,13 +143,18 @@ Run `node src/index.js` from `server` and open `http://localhost:3000/`.
 
 ### Site admin
 
-`users.is_site_admin` marks a site-wide admin. A site admin can list every team and user (`/api/site-admin/teams`, `/api/site-admin/users`), and view members, add members, and change roles in any team without belonging to it, using the same `/api/teams/:teamId/members` routes. The last-admin protection still applies. The flag can only be set directly in the database; there is no API for it.
+The site admin is an ordinary user account that is **configured by the deployment, not stored in the schema** (no extra column, no migration). It is identified by the `SITE_ADMIN_EMAIL` environment variable, and its password comes from `SITE_ADMIN_PASSWORD`.
 
-Existing databases need the migration once (fresh installs get the column from `db/init/001_schema.sql`):
+- On startup the API creates that account if it does not exist, or resets its password to the configured value (so rotating the secret works). The email is unique, so nobody can register the admin address themselves. If `SITE_ADMIN_PASSWORD` is missing, the account is not created and a warning is logged.
+- A site admin can list every team and user (`/api/site-admin/teams`, `/api/site-admin/users`), and view members, add members, and change roles in any team without belonging to it, using the same `/api/teams/:teamId/members` routes. The last-admin protection still applies.
+- The password must be at least 12 characters. Only people with access to the Swarm manager can read it.
+
+Swarm setup (once, on the manager), then redeploy `taskapp-app`:
 
 ```
-docker exec -i <db-container> psql -U taskapp -d taskapp < db/migrations/002_site_admin.sql
-docker exec <db-container> psql -U taskapp -d taskapp -c "UPDATE users SET is_site_admin = true WHERE email = 'you@example.com'"
+openssl rand -base64 24 | docker secret create taskapp-app_site_admin_password -
 ```
 
-The flag is read from the database on every request, but the UI learns it at login, so log out and in again after being promoted.
+Set `SITE_ADMIN_EMAIL` in [docker-stack-app.yml](docker-stack-app.yml) to the admin address. To rotate the password, create a new secret version, update the stack, and redeploy. Local development: `SITE_ADMIN_EMAIL=you@dev.local SITE_ADMIN_PASSWORD=... node src/index.js`.
+
+Caveat: the admin is recognized by email, so avoid changing that account's email through the profile API.
