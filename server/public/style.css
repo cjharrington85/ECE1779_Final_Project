@@ -20,3 +20,9 @@ td select { margin: 0; padding: .25rem 2rem .25rem .5rem; }
 .toast { background: #222; color: #fff; padding: .6rem 1rem; border-radius: .5rem; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
 .flash { animation: flash 1.5s ease-out; }
 @keyframes flash { from { background: #fff3b0; } to { background: transparent; } }
+.muted { color: var(--pico-muted-color, #777); margin-top: -.5rem; }
+button.danger { color: #c0392b; border-color: #c0392b; }
+button.danger-solid { background: #c0392b; border-color: #c0392b; color: #fff; }
+#delete-dialog footer { display: flex; gap: .5rem; justify-content: flex-end; }
+#delete-dialog footer button { width: auto; }
+td button.small { padding: .15rem .6rem; margin: 0; width: auto; font-size: .85rem; }

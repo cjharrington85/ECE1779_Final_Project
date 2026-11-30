@@ -167,3 +167,38 @@ test("ensureSiteAdminAccounts creates missing accounts and keeps changed passwor
     }
   }
 });
+
+test("a site admin cannot delete their own account", async () => {
+  await request("DELETE", "/api/users/me", 403, { user: siteAdmin });
+  const rows = await queryRows("SELECT 1 FROM users WHERE id = $1", [siteAdmin]);
+  assert.equal(rows.length, 1);
+});
+
+test("a team admin can add a member by email (case-insensitive)", async () => {
+  const added = await request("POST", "/api/teams/1/members", 201, {
+    user: admin,
+    body: { email: " OUTSIDER@example.test " },
+  });
+  assert.equal(added.member.user_id, siteAdmin);
+  assert.equal(added.member.role, "member");
+  await request("POST", "/api/teams/1/members", 409, {
+    user: admin,
+    body: { email: "outsider@example.test" },
+  });
+});
+
+test("adding by email rejects unknown, invalid, and unauthorized requests", async () => {
+  await request("POST", "/api/teams/1/members", 404, {
+    user: admin,
+    body: { email: "nobody@example.test" },
+  });
+  await request("POST", "/api/teams/1/members", 400, {
+    user: admin,
+    body: { email: "not-an-email" },
+  });
+  await request("POST", "/api/teams/1/members", 400, { user: admin, body: {} });
+  await request("POST", "/api/teams/1/members", 403, {
+    user: member,
+    body: { email: "outsider@example.test" },
+  });
+});

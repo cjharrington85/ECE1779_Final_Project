@@ -40,6 +40,7 @@
           <li id="whoami"></li>
           <li><button id="change-password" class="outline secondary">Change password</button></li>
           <li><button id="logout" class="outline secondary">Log out</button></li>
+          <li><button id="delete-account" class="outline secondary danger">Delete account</button></li>
         </ul>
       </nav>
 
@@ -72,13 +73,16 @@
           <div>
             <h3>Projects</h3>
             <ul id="project-list" class="plain"></ul>
-            <form id="new-project-form" class="inline" hidden>
+            <form id="new-project-form" hidden>
               <input name="name" placeholder="New project name" required>
-              <button type="submit" class="secondary">Add</button>
+              <input name="description" placeholder="Description (optional)">
+              <button type="submit" class="secondary">Add project</button>
             </form>
           </div>
           <div class="wide">
             <h3 id="project-title">Select a project</h3>
+            <p id="project-description" class="muted"></p>
+            <input id="task-search" type="search" placeholder="Search tasks by keyword (whole words)" hidden>
             <form id="new-task-form" class="inline" hidden>
               <input name="title" placeholder="New task title" required>
               <select name="assignee_id" id="new-task-assignee" title="Assignee"></select>
@@ -89,7 +93,7 @@
             </form>
             <div class="scroll">
               <table id="task-table" hidden>
-                <thead><tr><th>Title</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Due</th></tr></thead>
+                <thead><tr><th>Title</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Due</th><th></th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>
@@ -107,6 +111,10 @@
             <tbody></tbody>
           </table>
         </div>
+        <form id="add-member-email-form" class="inline" hidden>
+          <input name="email" type="email" placeholder="Add a member by email" required>
+          <button type="submit" class="secondary">Add to team</button>
+        </form>
         <form id="add-member-form" class="inline" hidden>
           <select name="userId" id="add-member-user" required></select>
           <button type="submit" class="secondary">Add to team</button>
@@ -129,6 +137,21 @@
       </section>
     </section>
   </main>
+
+  <dialog id="delete-dialog">
+    <article>
+      <h3>Delete your account?</h3>
+      <p>This permanently deletes your account and removes you from every team. Tasks assigned to you stay but become unassigned. This cannot be undone.</p>
+      <form id="delete-form">
+        <input name="password" type="password" placeholder="Enter your password to confirm" autocomplete="current-password" required>
+        <p id="delete-error" class="error" role="alert"></p>
+        <footer>
+          <button type="button" id="delete-cancel" class="secondary">Cancel</button>
+          <button type="submit" id="delete-confirm" class="danger-solid">Delete my account</button>
+        </footer>
+      </form>
+    </article>
+  </dialog>
 
   <div id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>

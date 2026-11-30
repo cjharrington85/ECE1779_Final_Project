@@ -59,6 +59,8 @@ const isSiteAdmin = () => Boolean(state.user?.is_site_admin);
 const isAdmin = () => currentTeam()?.role === "admin";
 // Team admins and site admins may change roles.
 const canManageMembers = () => isAdmin() || isSiteAdmin();
+// Every team member may view the member list; site admins may view any team.
+const canViewMembers = () => isMember() || isSiteAdmin();
 // Site admins can open teams they do not belong to; those have no role.
 const isMember = () => Boolean(currentTeam()?.role);
 
@@ -132,6 +134,41 @@ $("password-form").addEventListener("submit", async (event) => {
   }
 });
 
+// Deleting the account needs the password again: it is verified through the
+// login endpoint with plain fetch (api() would treat a 401 as an expired session).
+$("delete-account").addEventListener("click", () => {
+  $("delete-error").textContent = "";
+  $("delete-form").reset();
+  $("delete-dialog").showModal();
+});
+
+$("delete-cancel").addEventListener("click", () => $("delete-dialog").close());
+
+$("delete-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("delete-confirm");
+  button.disabled = true;
+  try {
+    const check = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: state.user.email,
+        password: new FormData(event.target).get("password"),
+      }),
+    });
+    if (!check.ok) throw new Error("Password is incorrect");
+
+    await api("DELETE", "/api/users/me");
+    $("delete-dialog").close();
+    logout("Your account was deleted.");
+  } catch (error) {
+    $("delete-error").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 $("change-password").addEventListener("click", () => {
   const form = $("password-form");
   form.hidden = !form.hidden;
@@ -170,10 +207,10 @@ async function onTeamChanged() {
   state.projectId = null;
   live.unsubscribe();
   $("tab-data").hidden = !isAdmin();
-  $("tab-members").hidden = !canManageMembers();
+  $("tab-members").hidden = !canViewMembers();
   $("new-project-form").hidden = !isAdmin();
   if (state.tab === "data" && !isAdmin()) setTab("tasks");
-  if (state.tab === "members" && !canManageMembers()) setTab("tasks");
+  if (state.tab === "members" && !canViewMembers()) setTab("tasks");
   // A site admin outside the team cannot see its projects, only its members.
   if (!isMember() && state.tab === "tasks") setTab("members");
   renderProject();
@@ -243,6 +280,9 @@ async function loadProjects() {
 async function selectProject(project) {
   state.projectId = project.id;
   state.projectName = project.name;
+  state.projectDescription = project.description;
+  state.keyword = "";
+  $("task-search").value = "";
   await loadProjects();
   renderProject();
   await loadTasks();
@@ -251,6 +291,9 @@ async function selectProject(project) {
 
 function renderProject() {
   $("project-title").textContent = state.projectId ? state.projectName : "Select a project";
+  $("project-description").textContent = state.projectId ? state.projectDescription || "" : "";
+  $("project-description").hidden = !state.projectDescription || !state.projectId;
+  $("task-search").hidden = !state.projectId;
   $("new-task-form").hidden = !state.projectId;
   $("task-table").hidden = true;
   $("task-empty").hidden = true;
@@ -260,9 +303,11 @@ function renderProject() {
 $("new-project-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
+    const form = new FormData(event.target);
     await api("POST", "/api/projects", {
       team_id: state.teamId,
-      name: new FormData(event.target).get("name"),
+      name: form.get("name"),
+      description: form.get("description") || "",
     });
     event.target.reset();
     await loadProjects();
@@ -276,7 +321,9 @@ const STATUSES = ["todo", "in_progress", "done"];
 
 async function loadTasks(highlightId) {
   if (!state.projectId) return;
-  const tasks = await api("GET", `/api/projects/${state.projectId}/tasks`);
+  const keyword = state.keyword?.trim();
+  const query = keyword ? `?keyword=${encodeURIComponent(keyword)}` : "";
+  const tasks = await api("GET", `/api/projects/${state.projectId}/tasks${query}`);
   const body = $("task-table").tBodies[0];
   body.replaceChildren(
     ...tasks.map((task) => {
@@ -304,6 +351,7 @@ async function loadTasks(highlightId) {
         el("td", { textContent: task.priority }),
         el("td", {}, assignee),
         el("td", { textContent: task.due_date ? task.due_date.slice(0, 10) : "-" }),
+        el("td", {}, isAdmin() ? deleteTaskButton(task) : ""),
       );
       if (String(task.id) === String(highlightId)) row.className = "flash";
       return row;
@@ -311,7 +359,36 @@ async function loadTasks(highlightId) {
   );
   $("task-table").hidden = tasks.length === 0;
   $("task-empty").hidden = tasks.length !== 0;
+  $("task-empty").textContent = keyword ? "No tasks match that keyword." : "No tasks yet.";
 }
+
+// Only team admins can delete tasks (the API enforces it too).
+function deleteTaskButton(task) {
+  return el("button", {
+    className: "outline secondary danger small",
+    textContent: "Delete",
+    title: "Delete task",
+    onclick: async () => {
+      if (!confirm(`Delete task "${task.title}"?`)) return;
+      try {
+        await api("DELETE", `/api/tasks/${task.id}`);
+        await loadTasks();
+      } catch (error) {
+        report(error);
+      }
+    },
+  });
+}
+
+// Keyword search: wait for a pause in typing before querying.
+let searchTimer;
+$("task-search").addEventListener("input", (event) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    state.keyword = event.target.value;
+    loadTasks().catch(report);
+  }, 300);
+});
 
 $("new-task-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -453,7 +530,9 @@ async function renderMembers() {
   await loadMembers();
   $("members-note").textContent = isSiteAdmin()
     ? "As a site admin you can change roles and add users in any team."
-    : "Team admins can change roles. A team always keeps at least one admin.";
+    : canManageMembers()
+      ? "Team admins can change roles and add members by email. A team always keeps at least one admin."
+      : "Members of this team. Only team admins can change roles.";
 
   $("members-table").tBodies[0].replaceChildren(
     ...state.members.map((m) => {
@@ -479,12 +558,15 @@ async function renderMembers() {
         {},
         el("td", { textContent: m.username }),
         el("td", { textContent: m.email }),
-        el("td", {}, role),
+        el("td", canManageMembers() ? {} : { textContent: m.role }, ...(canManageMembers() ? [role] : [])),
       );
     }),
   );
 
-  // Only site admins can list all users, so only they get the add form.
+  // Team admins and site admins can add by email.
+  $("add-member-email-form").hidden = !canManageMembers();
+
+  // Only site admins can list all users, so only they get the picker.
   const form = $("add-member-form");
   form.hidden = !isSiteAdmin();
   if (isSiteAdmin()) {
@@ -499,6 +581,20 @@ async function renderMembers() {
     form.querySelector("button").disabled = select.options.length === 0;
   }
 }
+
+$("add-member-email-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await api("POST", `/api/teams/${state.teamId}/members`, {
+      email: new FormData(event.target).get("email"),
+    });
+    event.target.reset();
+    toast("Member added");
+    await renderMembers();
+  } catch (error) {
+    report(error);
+  }
+});
 
 $("add-member-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -563,6 +659,7 @@ async function start() {
   showView();
   if (!state.token) return;
   $("whoami").textContent = state.user?.username ?? "";
+  $("delete-account").hidden = isSiteAdmin(); // site admin accounts are managed by the deployment
   setTab("tasks");
   live.connect();
   await loadTeams().catch(report);

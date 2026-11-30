@@ -136,7 +136,9 @@ A dependency-free web UI lives in [server/public/](server/public/) and is served
 - **Tasks:** pick a team and project, add tasks, change status. The page opens a WebSocket (`auth`, then `subscribe`) and shows a toast and refreshes the list on every task event. It reconnects with backoff and refetches after reconnecting, because events are not replayed.
 - **Team data (admins only):** a read-only, paginated viewer for `team_members`, `users` (members of the team, no password hash), `projects` and `tasks`. It uses `GET /api/admin/teams/:teamId/tables[/:name]`, which requires the caller to be an admin of that team, uses fixed whitelisted queries, and filters everything by team. Admins never see other teams' data.
 - **Assigning tasks:** every task row and the new-task form have an assignee dropdown listing the team's members (or "Unassigned"). The API already validated that assignees belong to the team.
-- **Members tab:** team admins and site admins can change a member's role. Site admins can also add any user to any team.
+- **Members tab:** every team member can see the member list. Team admins and site admins can change roles and add members **by email** (`POST /api/teams/:teamId/members` accepts `{"email"}` as well as `{"userId"}`). Site admins also get a picker of all users.
+- **Projects and tasks:** projects show their description (and can be created with one). Task lists have a keyword search (whole words, uses the API's full-text `?keyword=`), and team admins can delete tasks.
+- **Delete account:** the header has a "Delete account" button. It asks for a confirmation and the user's password (checked through the login endpoint) before calling `DELETE /api/users/me`. Team admins are told to delete their teams first (the API refuses with 409), and site admin accounts cannot be deleted this way.
 - `GET /api/projects?team_id=` lists a team's projects for any team member (added for the UI).
 
 Run `node src/index.js` from `server` and open `http://localhost:3000/`.

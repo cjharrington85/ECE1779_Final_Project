@@ -133,6 +133,13 @@ router.patch("/me/password", async (req, res, next) => {
 // Delete logged-in user's account
 router.delete("/me", async (req, res, next) => {
   try {
+    // Site admin accounts are managed by the deployment (and recreated at startup)
+    if (req.user.isSiteAdmin) {
+      return res.status(403).json({
+        error: "Site admin accounts cannot be deleted here",
+      });
+    }
+
     // Prevent admins from deleting accounts while managing teams
     const result = await pool.query(
       `DELETE FROM users
