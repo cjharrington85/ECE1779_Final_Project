@@ -116,6 +116,22 @@ $("register-form").addEventListener("submit", async (event) => {
 
 $("logout").addEventListener("click", () => logout());
 
+$("password-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  try {
+    await api("PATCH", "/api/users/me/password", {
+      currentPassword: form.get("currentPassword"),
+      newPassword: form.get("newPassword"),
+    });
+    event.target.reset();
+    $("account-panel").open = false;
+    toast("Password updated");
+  } catch (error) {
+    report(error);
+  }
+});
+
 // ---- teams -----------------------------------------------------------------
 async function loadTeams() {
   const data = await api("GET", "/api/teams");

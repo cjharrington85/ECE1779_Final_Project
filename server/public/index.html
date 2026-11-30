@@ -42,6 +42,15 @@
         </ul>
       </nav>
 
+      <details id="account-panel">
+        <summary>Change password</summary>
+        <form id="password-form" class="inline">
+          <input name="currentPassword" type="password" placeholder="Current password" autocomplete="current-password" required>
+          <input name="newPassword" type="password" placeholder="New password" minlength="8" maxlength="72" autocomplete="new-password" required>
+          <button type="submit" class="secondary">Update</button>
+        </form>
+      </details>
+
       <div class="grid">
         <label>Team
           <select id="team-select"></select>

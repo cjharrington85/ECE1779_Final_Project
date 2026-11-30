@@ -141,20 +141,25 @@ A dependency-free web UI lives in [server/public/](server/public/) and is served
 
 Run `node src/index.js` from `server` and open `http://localhost:3000/`.
 
-### Site admin
+### Site admins
 
-The site admin is an ordinary user account that is **configured by the deployment, not stored in the schema** (no extra column, no migration). It is identified by the `SITE_ADMIN_EMAIL` environment variable, and its password comes from `SITE_ADMIN_PASSWORD`.
+Site admins are ordinary user accounts that are **configured by the deployment, not stored in the schema** (no extra column, no migration). The admin emails come from `SITE_ADMIN_ACCOUNTS` (and optionally a single `SITE_ADMIN_EMAIL`): entries separated by commas or newlines, each `email` or `username:email`.
 
-- On startup the API creates that account if it does not exist, or resets its password to the configured value (so rotating the secret works). The email is unique, so nobody can register the admin address themselves. If `SITE_ADMIN_PASSWORD` is missing, the account is not created and a warning is logged.
-- A site admin can list every team and user (`/api/site-admin/teams`, `/api/site-admin/users`), and view members, add members, and change roles in any team without belonging to it, using the same `/api/teams/:teamId/members` routes. The last-admin protection still applies.
-- The password must be at least 12 characters. Only people with access to the Swarm manager can read it.
+- **Creation:** on startup the API creates any configured account that does not exist, using `SITE_ADMIN_PASSWORD` as the initial password (at least 12 characters). Existing accounts keep their password, so an admin who changed theirs is not locked out by a restart. Set `SITE_ADMIN_RESET_PASSWORD=true` for one startup to reset everyone to the initial password (for example after a lockout).
+- **Registration:** emails are unique, so once the accounts exist nobody can register an admin address. If the password is missing, accounts are not created and a warning is logged (until then anyone could register those addresses).
+- **Changing the password:** every user, admins included, can change their own password in the UI ("Change password") or with `PATCH /api/users/me/password` and `{"currentPassword","newPassword"}`. It needs the current password; the minimum is 8 characters, or 12 for site admins. Existing login tokens stay valid until they expire (1 hour).
+- **Powers:** list every team and user (`/api/site-admin/teams`, `/api/site-admin/users`), and view members, add members, and change roles in any team without belonging to it, using the same `/api/teams/:teamId/members` routes. The last-admin protection still applies.
 
-Swarm setup (once, on the manager), then redeploy `taskapp-app`:
+Swarm setup (once, on the manager), then redeploy `taskapp-app`. Nothing below is committed. Share the initial password with the admins privately and have each of them change it at first login:
 
 ```
-openssl rand -base64 24 | docker secret create taskapp-app_site_admin_password -
+# initial password for newly created admin accounts
+openssl rand -base64 18 | docker secret create taskapp-app_site_admin_password -
+
+# one "username:email" per line
+printf '%s\n' 'alice:alice@example.com' 'bob:bob@example.com' | docker config create taskapp-app_site_admin_accounts -
 ```
 
-Set `SITE_ADMIN_EMAIL` in [docker-stack-app.yml](docker-stack-app.yml) to the admin address. To rotate the password, create a new secret version, update the stack, and redeploy. Local development: `SITE_ADMIN_EMAIL=you@dev.local SITE_ADMIN_PASSWORD=... node src/index.js`.
+Docker configs and secrets are immutable. To add an admin later, create a new config under a new name (for example `..._v2`), point the stack file at it, and redeploy. Local development: `SITE_ADMIN_ACCOUNTS=you:you@dev.local SITE_ADMIN_PASSWORD=... node src/index.js`.
 
-Caveat: the admin is recognized by email, so avoid changing that account's email through the profile API.
+Caveat: admins are recognized by email, so avoid changing a site admin's email through the profile API.

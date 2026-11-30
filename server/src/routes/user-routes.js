@@ -1,4 +1,5 @@
 const express = require("express");
+const bcrypt = require("bcrypt");
 const { pool } = require("../db");
 
 const router = express.Router();
@@ -82,6 +83,49 @@ router.patch("/me", async (req, res, next) => {
       });
     }
 
+    next(error);
+  }
+});
+
+// Change the logged-in user's password (requires the current password)
+router.patch("/me/password", async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string") {
+      return res.status(400).json({
+        error: "Current and new password are required",
+      });
+    }
+
+    // Site admins have broader powers, so they need a longer password.
+    const minLength = req.user.isSiteAdmin ? 12 : 8;
+    // bcrypt only uses the first 72 bytes, so reject anything longer.
+    if (newPassword.length < minLength || Buffer.byteLength(newPassword) > 72) {
+      return res.status(400).json({
+        error: `New password must be ${minLength} to 72 bytes long`,
+      });
+    }
+
+    const result = await pool.query(
+      "SELECT password_hash FROM users WHERE id = $1",
+      [req.user.id],
+    );
+    const user = result.rows[0];
+
+    if (!user || !(await bcrypt.compare(currentPassword, user.password_hash))) {
+      return res.status(403).json({
+        error: "Current password is incorrect",
+      });
+    }
+
+    await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [
+      await bcrypt.hash(newPassword, 12),
+      req.user.id,
+    ]);
+
+    return res.status(200).json({ message: "Password updated" });
+  } catch (error) {
     next(error);
   }
 });
