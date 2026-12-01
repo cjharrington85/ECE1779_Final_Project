@@ -1,7 +1,9 @@
 .hidden, [hidden] { display: none !important; }
 #auth-view { min-height: calc(100dvh - 2 * var(--pico-block-spacing-vertical)); display: grid; place-items: center; }
-#auth-view > article { width: 100%; max-width: 28rem; margin: 0; }
+#auth-view > article { width: 100%; max-width: 28rem; margin: 0; padding: clamp(1.25rem, 4vw, 2rem); }
 #auth-view h1, #auth-view form > p { text-align: center; }
+#auth-view h1 { max-width: 20ch; margin: 0 auto 1.5rem; font-size: clamp(1.4rem, 3vw, 1.8rem); font-weight: 600; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance; }
+#auth-view form > p { margin: .75rem 0 0; font-size: .85rem; }
 #auth-success { color: #2e8b57; }
 #auth-success:empty, #auth-error:empty { display: none; }
 .error { color: #c0392b; min-height: 1.5em; }
@@ -173,3 +175,7 @@ main.container:has(#app-view:not([hidden])):has(#account-view[hidden]):has(#task
 
 #task-description-toggle { width: 1.8rem; padding: 0; color: var(--pico-muted-color); }
 #task-description-toggle:hover, #task-description-toggle[aria-expanded="true"] { color: var(--pico-color); }
+
+main.container:has(#app-view:not([hidden])):has(#account-view:not([hidden])) { width: 100%; max-width: none; padding-inline: clamp(1rem, 2vw, 2rem); }
+.app-layout:has(#account-view:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+.app-layout:has(#account-view:not([hidden])) > #sidebar { display: none; }
