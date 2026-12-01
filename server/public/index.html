@@ -79,19 +79,45 @@
       <section id="tasks-view">
             <h3 id="project-title">Select a project</h3>
             <p id="project-description" class="muted"></p>
-            <input id="task-search" type="search" placeholder="Search tasks by keyword (whole words)" hidden>
-            <form id="new-task-form" class="inline" hidden>
-              <input name="title" placeholder="New task title" required>
-              <select name="assignee_id" id="new-task-assignee" title="Assignee"></select>
-              <select name="priority">
-                <option>low</option><option selected>medium</option><option>high</option><option>urgent</option>
-              </select>
-              <button type="submit">Add task</button>
+            <div id="task-filters" class="grid" hidden>
+              <input id="task-search" type="search" placeholder="Search tasks by keyword (whole words)" aria-label="Search tasks">
+              <select id="task-assignee-filter" aria-label="Filter by assignee"></select>
+            </div>
+            <p id="task-error" class="error" role="alert"></p>
+            <form id="task-edit-form" hidden aria-labelledby="task-edit-title">
+              <h4 id="task-edit-title">Task details</h4>
+              <fieldset id="task-edit-fields" disabled>
+                <label>Title<input name="title" required></label>
+                <label>Description<textarea name="description" rows="3"></textarea></label>
+                <div class="grid">
+                  <label>Status<select name="status"><option value="todo">todo</option><option value="in_progress">in_progress</option><option value="done">done</option></select></label>
+                  <label>Priority<select name="priority"><option>low</option><option>medium</option><option>high</option><option>urgent</option></select></label>
+                  <label>Assignee<select name="assignee_id"></select></label>
+                  <label>Due date<input name="due_date" type="date" min="0001-01-01" max="9999-12-31"></label>
+                </div>
+                <p id="task-metadata" class="muted"></p>
+                <button id="task-edit-save" type="submit" disabled>Save changes</button>
+              </fieldset>
+              <button id="task-edit-cancel" type="button" class="outline secondary">Cancel</button>
+            </form>
+            <form id="new-task-form" hidden>
+              <input name="title" placeholder="Add a task" aria-label="New task title" required>
+              <div class="task-create-toolbar">
+                <select name="status" aria-label="Status"><option value="todo">todo</option><option value="in_progress">in_progress</option><option value="done">done</option></select>
+                <select name="priority" aria-label="Priority"><option>low</option><option selected>medium</option><option>high</option><option>urgent</option></select>
+                <select name="assignee_id" id="new-task-assignee" title="Assignee"></select>
+                <input name="due_date" type="date" aria-label="Due date" min="0001-01-01" max="9999-12-31">
+                <button id="task-description-toggle" type="button" class="outline secondary" aria-label="Toggle task description" title="Description" aria-expanded="false" aria-controls="task-create-description">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+                </button>
+                <button type="submit">Add</button>
+              </div>
+              <textarea id="task-create-description" name="description" rows="2" placeholder="Description" aria-label="Task description" hidden></textarea>
             </form>
             <div class="scroll">
               <table id="task-table" hidden>
                 <thead><tr><th>Title</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Due</th><th></th></tr></thead>
-                <tbody></tbody>
+                <tbody id="task-list"></tbody>
               </table>
             </div>
             <p id="task-empty" hidden>No tasks yet.</p>

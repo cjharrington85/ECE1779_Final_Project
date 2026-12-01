@@ -3,6 +3,7 @@ import { initUser } from "./user.js";
 import { initSidebar } from "./sidebar.js";
 import { initTeam } from "./team.js";
 import { initProject } from "./project.js";
+import { initTask } from "./task.js";
 
 // ---- state -----------------------------------------------------------------
 // The JWT lives in sessionStorage so a page refresh keeps you logged in but
@@ -58,8 +59,6 @@ function report(error) {
 
 const currentTeam = () => state.teams.find((t) => t.id === state.teamId);
 const isSiteAdmin = () => Boolean(state.user?.is_site_admin);
-// Only team admins may delete tasks.
-const isAdmin = () => currentTeam()?.role === "admin";
 // Every team member may view the member list; site admins may view any team.
 const canViewMembers = () => isMember() || isSiteAdmin();
 // Site admins can open teams they do not belong to; those have no role.
@@ -74,6 +73,7 @@ const logout = initAuth({ api, state, start, onLogout() {
   projectUI.reset();
   state.teamId = null;
   state.projectId = null;
+  taskUI.renderProject();
   resetUserView();
   showView();
 } });
@@ -95,8 +95,11 @@ const sidebar = initSidebar({ api, state, el, report,
   onNewProject: (teamId) => teamUI.newProject(teamId),
   onDeleteTeam: (teamId) => teamUI.confirmDelete(teamId),
 });
+const taskUI = initTask({ api, state, el, report });
+const loadTasks = taskUI.load;
+
 const teamUI = initTeam({ api, state, el, sidebar, report, toast,
-  onMembersLoaded: () => fillAssigneeSelect($("new-task-assignee"), null),
+  onMembersLoaded: () => taskUI.refreshMembers(),
   onTeamRemoved: async (teamId) => {
     if (state.teamId !== teamId) return;
     navigation++;
@@ -190,7 +193,7 @@ async function onTeamChanged(tab = state.tab) {
   setTab(tab);
   sidebar.render();
   updateTeamPermissions();
-  renderProject();
+  taskUI.renderProject();
   if (state.tab === "team") await teamUI.render();
   else await teamUI.loadMembers();
   if (request !== navigation || teamId !== state.teamId || !state.token) return;
@@ -206,6 +209,7 @@ $("account-settings").addEventListener("click", () => {
   navigation++;
   teamUI.reset();
   projectUI.reset();
+  if (!$("account-view").hidden) taskUI.pause();
   if ($("account-view").hidden && state.tab === "tasks" && state.projectId) live.subscribe(state.projectId);
   else live.unsubscribe();
   if ($("account-view").hidden && state.tab === "team") teamUI.render().catch(report);
@@ -215,134 +219,17 @@ $("home-link").addEventListener("click", () => {
   if (state.tab === "tasks" && state.projectId) live.subscribe(state.projectId);
 });
 
-// ---- members and assignment -------------------------------------------------
-// Options: Unassigned plus every team member. Values are user IDs or "".
-function fillAssigneeSelect(select, selectedId) {
-  select.replaceChildren(
-    el("option", { value: "", textContent: "Unassigned" }),
-    ...state.members.map((m) => el("option", { value: m.id, textContent: m.username })),
-  );
-  select.value = selectedId == null ? "" : String(selectedId);
-}
-
 // ---- projects --------------------------------------------------------------
 async function selectProject(project) {
   live.unsubscribe();
   state.projectId = project.id;
   state.projectName = project.name;
   state.projectDescription = project.description;
-  state.keyword = "";
-  $("task-search").value = "";
   sidebar.render();
   setTab("tasks");
-  renderProject();
+  taskUI.renderProject();
   await loadTasks();
 }
-
-function renderProject() {
-  $("project-title").textContent = state.projectId ? state.projectName : "Select a project";
-  $("project-description").textContent = state.projectId ? state.projectDescription || "" : "";
-  $("project-description").hidden = !state.projectDescription || !state.projectId;
-  $("task-search").hidden = !state.projectId;
-  $("new-task-form").hidden = !state.projectId;
-  $("task-table").hidden = true;
-  $("task-empty").hidden = true;
-  $("task-table").tBodies[0].replaceChildren();
-}
-
-// ---- tasks -----------------------------------------------------------------
-const STATUSES = ["todo", "in_progress", "done"];
-
-async function loadTasks(highlightId) {
-  if (!state.projectId) return;
-  const keyword = state.keyword?.trim();
-  const query = keyword ? `?keyword=${encodeURIComponent(keyword)}` : "";
-  const projectId = state.projectId;
-  const token = state.token;
-  const tasks = await api("GET", `/api/projects/${projectId}/tasks${query}`);
-  if (projectId !== state.projectId || token !== state.token || keyword !== state.keyword?.trim()) return;
-  const body = $("task-table").tBodies[0];
-  body.replaceChildren(
-    ...tasks.map((task) => {
-      const status = el("select", {}, ...STATUSES.map((s) => el("option", { value: s, textContent: s })));
-      status.value = task.status;
-      status.addEventListener("change", () =>
-        api("PATCH", `/api/tasks/${task.id}`, { status: status.value }).catch((e) => {
-          report(e);
-          status.value = task.status;
-        }),
-      );
-      const assignee = el("select", { title: "Assignee" });
-      fillAssigneeSelect(assignee, task.assignee_id);
-      assignee.addEventListener("change", () =>
-        api("PATCH", `/api/tasks/${task.id}`, { assignee_id: assignee.value || null }).catch((e) => {
-          report(e);
-          assignee.value = task.assignee_id == null ? "" : String(task.assignee_id);
-        }),
-      );
-      const row = el(
-        "tr",
-        {},
-        el("td", { textContent: task.title }),
-        el("td", {}, status),
-        el("td", { textContent: task.priority }),
-        el("td", {}, assignee),
-        el("td", { textContent: task.due_date ? task.due_date.slice(0, 10) : "-" }),
-        el("td", {}, isAdmin() ? deleteTaskButton(task) : ""),
-      );
-      if (String(task.id) === String(highlightId)) row.className = "flash";
-      return row;
-    }),
-  );
-  $("task-table").hidden = tasks.length === 0;
-  $("task-empty").hidden = tasks.length !== 0;
-  $("task-empty").textContent = keyword ? "No tasks match that keyword." : "No tasks yet.";
-}
-
-// Only team admins can delete tasks (the API enforces it too).
-function deleteTaskButton(task) {
-  return el("button", {
-    className: "outline secondary danger small",
-    textContent: "Delete",
-    title: "Delete task",
-    onclick: async () => {
-      if (!confirm(`Delete task "${task.title}"?`)) return;
-      try {
-        await api("DELETE", `/api/tasks/${task.id}`);
-        await loadTasks();
-      } catch (error) {
-        report(error);
-      }
-    },
-  });
-}
-
-// Keyword search: wait for a pause in typing before querying.
-let searchTimer;
-$("task-search").addEventListener("input", (event) => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    state.keyword = event.target.value;
-    loadTasks().catch(report);
-  }, 300);
-});
-
-$("new-task-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const form = new FormData(event.target);
-  try {
-    await api("POST", `/api/projects/${state.projectId}/tasks`, {
-      title: form.get("title"),
-      priority: form.get("priority"),
-      assignee_id: form.get("assignee_id") || null,
-    });
-    event.target.reset();
-    // The WebSocket event also refreshes the list; refetch here in case it is offline.
-    await loadTasks();
-  } catch (error) {
-    report(error);
-  }
-});
 
 // ---- live updates (WebSocket) ---------------------------------------------
 // Protocol (see README): send auth, wait for "authenticated", send subscribe.
@@ -435,6 +322,7 @@ const live = {
   },
 
   onTaskEvent(event) {
+    taskUI.onTaskEvent(event);
     const verb = { INSERT: "created", UPDATE: "updated", DELETE: "deleted" }[event.op] ?? "changed";
     toast(`Task #${event.task_id} ${verb}`);
     if (String(event.project_id) === String(state.projectId)) {
@@ -445,6 +333,7 @@ const live = {
 
 // ---- main views ------------------------------------------------------------
 function setTab(tab) {
+  if (tab !== "tasks") taskUI.pause();
   if (tab === "tasks" && state.projectId && $("account-view").hidden) live.subscribe(state.projectId);
   else live.unsubscribe();
   state.tab = tab;
