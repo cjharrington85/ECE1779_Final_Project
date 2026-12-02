@@ -23,16 +23,17 @@ const $ = (id) => document.getElementById(id);
 
 // ---- helpers ---------------------------------------------------------------
 async function api(method, url, body) {
+  const token = state.token;
   const response = await fetch(url, {
     method,
     headers: {
-      ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401 && state.token) {
+  if (response.status === 401 && token && token === state.token) {
     logout("Session expired, please log in again.");
     throw new Error("Session expired");
   }
