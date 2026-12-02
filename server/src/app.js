@@ -1,3 +1,4 @@
+const path = require("node:path");
 const express = require("express");
 const taskRoutes = require("./routes/task-routes");
 const projectRoutes = require("./routes/project-routes");
@@ -26,5 +27,8 @@ app.use("/api/projects", authenticate, projectRoutes);
 
 // Team management APIs (authentication required)
 app.use("/api/teams", authenticate, teamRoutes);
+
+// Web UI (static files, no build step)
+app.use(express.static(path.join(__dirname, "../public")));
 
 module.exports = app;

@@ -17,6 +17,6 @@ startTaskListener(wss)
     });
   })
   .catch((error) => {
-    console.error("Failed to start task listener:", error);
+    console.error("Failed to start:", error);
     process.exit(1);
   });

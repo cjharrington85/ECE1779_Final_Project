@@ -76,10 +76,22 @@ router.get("/", async (req, res, next) => {
 router.post("/:teamId/members", async (req, res, next) => {
   try {
     const { teamId } = req.params;
-    const { userId } = req.body || {};
+    const { userId: bodyUserId, email } = req.body || {};
+    let userId = bodyUserId;
 
-    // Accept valid numeric or string user IDs
-    if (!isValidId(teamId) || !isValidId(String(userId ?? ""))) {
+    // The user can be given by ID (as before) or by email
+    const byEmail = userId === undefined && typeof email === "string";
+    if (byEmail) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        return res.status(400).json({ error: "A valid email is required" });
+      }
+    } else if (!isValidId(String(userId ?? ""))) {
+      // Accept valid numeric or string user IDs
+      return res.status(400).json({
+        error: "Valid teamId and userId are required",
+      });
+    }
+    if (!isValidId(teamId)) {
       return res.status(400).json({
         error: "Valid teamId and userId are required",
       });
@@ -95,6 +107,17 @@ router.post("/:teamId/members", async (req, res, next) => {
       return res.status(403).json({
         error: "Only team admins can add members",
       });
+    }
+
+    if (byEmail) {
+      const found = await pool.query(
+        "SELECT id FROM users WHERE lower(email) = lower($1)",
+        [email.trim()],
+      );
+      if (found.rows.length === 0) {
+        return res.status(404).json({ error: "Team or user not found" });
+      }
+      userId = found.rows[0].id;
     }
 
     const result = await pool.query(

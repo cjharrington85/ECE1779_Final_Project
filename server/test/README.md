@@ -33,7 +33,8 @@ The Task suite covers the single-task routes. The Project suite covers project
 routes and the task collection under `/api/projects/:projectId/tasks`.
 The Team suite covers team management, membership, and admin permissions.
 The User suite covers profile updates, account deletion, and JWT rejection
-after account deletion. `npm --prefix server test` runs all four suites.
+after account deletion. `npm --prefix server test` runs all suites, including
+WebSocket and password-change tests.
 
 The WebSocket suite uses the same disposable database and can be run with
 `npm --prefix server run test:websocket`. It checks authentication, project

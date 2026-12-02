@@ -24,6 +24,21 @@ const createProject = async (userId, { team_id, name, description = "" }) => {
   return result.rows[0] ?? null;
 };
 
+// Returns null when the user is not a member of the team
+const listProjects = async (teamId, userId) => {
+  const membership = await pool.query(
+    "SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2",
+    [teamId, userId],
+  );
+  if (membership.rows.length === 0) return null;
+
+  const result = await pool.query(
+    "SELECT * FROM projects WHERE team_id = $1 ORDER BY id",
+    [teamId],
+  );
+  return result.rows;
+};
+
 const getProjectWithRole = async (projectId, userId) => {
   const result = await pool.query(
     `SELECT p.*, tm.role
@@ -68,6 +83,7 @@ module.exports = {
   teamExists,
   createProject,
   getProjectWithRole,
+  listProjects,
   updateProject,
   deleteProject,
 };

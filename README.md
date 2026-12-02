@@ -127,3 +127,19 @@ Notifications are live only: after reconnecting, authenticate, subscribe, and
 refetch the task list to recover changes missed during disconnection. If the
 PostgreSQL listener fails, the server exits and connected sockets are closed;
 the deployment's process supervisor should restart it.
+
+## Web UI
+
+A dependency-free web UI lives in [server/public/](server/public/) and is served by the API itself (`express.static`), so it shares the origin, TLS and WebSocket proxy with the API. There is no build step; the only external asset is Pico.css from a CDN.
+
+- **Log in / register** through the existing `/api/auth` routes. The JWT is kept in `sessionStorage`.
+- **Tasks:** pick a team and project, add tasks, change status. The page opens a WebSocket (`auth`, then `subscribe`) and shows a toast and refreshes the list on every task event. It reconnects with backoff and refetches after reconnecting, because events are not replayed.
+- **Assigning tasks:** every task row and the new-task form have an assignee dropdown listing the team's members (or "Unassigned"). The API already validated that assignees belong to the team.
+- **Team members:** every team member can see the member list. Team admins can change roles and add members **by email** (`POST /api/teams/:teamId/members` accepts `{"email"}` as well as `{"userId"}`).
+- **Projects and tasks:** projects show their description (and can be created with one). Task lists have a keyword search (whole words, uses the API's full-text `?keyword=`), and team admins can delete tasks.
+- **Delete account:** account settings has a "Delete account" button. It asks for a confirmation and the user's password (checked through the login endpoint) before calling `DELETE /api/users/me`. Team admins are told to delete their teams first (the API refuses with 409).
+- `GET /api/projects?team_id=` lists a team's projects for any team member (added for the UI).
+
+- **Changing passwords:** users can change their own password with `PATCH /api/users/me/password` and `{"currentPassword","newPassword"}`. The current password is required; new passwords must be at least 8 characters and at most 72 bytes. Existing login tokens remain valid until they expire (1 hour).
+
+Run `node src/index.js` from `server` and open `http://localhost:3000/`.
