@@ -20,13 +20,6 @@ services:
     secrets:
       - db_password
       - jwt_secret
-      - site_admin_password
-
-    # Site admin accounts ("username:email" per line) live in a Swarm config
-    # created on the manager, so no personal emails are committed.
-    configs:
-      - source: site_admin_accounts
-        target: /etc/taskapp/site_admin_accounts
 
     command:
       - /bin/sh
@@ -34,8 +27,6 @@ services:
       - |
         export DB_PASSWORD="$$(cat /run/secrets/db_password)"
         export JWT_SECRET="$$(cat /run/secrets/jwt_secret)"
-        export SITE_ADMIN_PASSWORD="$$(cat /run/secrets/site_admin_password)"
-        export SITE_ADMIN_ACCOUNTS="$$(cat /etc/taskapp/site_admin_accounts)"
         exec node src/index.js
 
     deploy:
@@ -50,11 +41,6 @@ networks:
     external: true
     name: taskapp-db_backend
 
-configs:
-  site_admin_accounts:
-    external: true
-    name: taskapp-app_site_admin_accounts
-
 secrets:
   db_password:
     external: true
@@ -62,6 +48,3 @@ secrets:
   jwt_secret:
     external: true
     name: taskapp-app_jwt_secret
-  site_admin_password:
-    external: true
-    name: taskapp-app_site_admin_password

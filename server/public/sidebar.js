@@ -98,7 +98,7 @@ export function initSidebar({ api, state, el, report, onProject, onTeam, onNewPr
 
   async function loadProjects(teamId, refresh = false) {
     const team = state.teams.find((t) => t.id === teamId);
-    if (!team?.role) return []; // Site admins outside a team have no project access.
+    if (!team?.role) return [];
     if (refresh || projects.get(teamId)?.error) projects.delete(teamId);
     if (projects.has(teamId)) return projects.get(teamId).promise;
     const entry = { items: null, error: "", promise: null };
@@ -128,9 +128,7 @@ export function initSidebar({ api, state, el, report, onProject, onTeam, onNewPr
       row.addEventListener("contextmenu", (event) => openMenu(event, team, summary));
       const children = el("ul", { className: "plain project-children" });
       const entry = projects.get(team.id);
-      if (!team.role) {
-        children.append(el("li", { className: "muted", textContent: "You are not a member of this team." }));
-      } else if (entry?.items) {
+      if (entry?.items) {
         for (const project of entry.items) {
           const button = el("button", {
             type: "button", className: "project-button outline secondary", textContent: project.name,
@@ -165,19 +163,13 @@ export function initSidebar({ api, state, el, report, onProject, onTeam, onNewPr
     const token = state.token;
     const requestVersion = ++version;
     const { teams } = await api("GET", "/api/teams");
-    let allTeams = teams;
-    if (state.user?.is_site_admin) {
-      const all = await api("GET", "/api/site-admin/teams");
-      const own = new Map(teams.map((team) => [team.id, team]));
-      allTeams = all.teams.map((team) => own.get(team.id) ?? { ...team, role: null });
-    }
     if (token !== state.token || requestVersion !== version) return;
-    state.teams = allTeams;
+    state.teams = teams;
     for (const id of projects.keys()) {
-      if (!allTeams.some((team) => team.id === id && team.role)) projects.delete(id);
+      if (!teams.some((team) => team.id === id && team.role)) projects.delete(id);
     }
-    for (const id of expanded) if (!allTeams.some((team) => team.id === id)) expanded.delete(id);
-    if (state.teamId === null) state.teamId = allTeams[0]?.id ?? null;
+    for (const id of expanded) if (!teams.some((team) => team.id === id)) expanded.delete(id);
+    if (state.teamId === null) state.teamId = teams[0]?.id ?? null;
     render();
     await Promise.all([...expanded].map((id) => loadProjects(id)));
     if (token === state.token && requestVersion === version) render();
@@ -198,5 +190,5 @@ export function initSidebar({ api, state, el, report, onProject, onTeam, onNewPr
     $("team-tree").replaceChildren();
   }
 
-  return { loadTeams, loadProjects, render, reset, openMenu, removeTeam };
+  return { loadTeams, loadProjects, render, reset, removeTeam };
 }

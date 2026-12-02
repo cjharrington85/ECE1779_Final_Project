@@ -103,7 +103,7 @@ router.post("/:teamId/members", async (req, res, next) => {
       [teamId, req.user.id],
     );
 
-    if (adminResult.rows[0]?.role !== "admin" && !req.user.isSiteAdmin) {
+    if (adminResult.rows[0]?.role !== "admin") {
       return res.status(403).json({
         error: "Only team admins can add members",
       });
@@ -164,7 +164,7 @@ router.get("/:teamId/members", async (req, res, next) => {
       [teamId, req.user.id],
     );
 
-    if (membership.rows.length === 0 && !req.user.isSiteAdmin) {
+    if (membership.rows.length === 0) {
       return res.status(403).json({
         error: "You are not a member of this team",
       });
@@ -232,7 +232,7 @@ router.patch("/:teamId/members/:userId", async (req, res, next) => {
       [teamId, req.user.id],
     );
 
-    if (admin.rows.length === 0 && !req.user.isSiteAdmin) {
+    if (admin.rows.length === 0) {
       await client.query("ROLLBACK");
       return res.status(403).json({
         error: "Only team admins can change roles",

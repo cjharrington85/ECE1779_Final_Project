@@ -3,8 +3,7 @@ const $ = (id) => document.getElementById(id);
 export function initTeam({ api, state, el, sidebar, report, toast,
   onMembersLoaded, onMembershipChanged, onTeamRemoved }) {
   const findTeam = (id = state.teamId) => state.teams.find((team) => team.id === id);
-  const isSiteAdmin = () => Boolean(state.user?.is_site_admin);
-  const canManage = (team) => team?.role === "admin" || isSiteAdmin();
+  const canManage = (team) => team?.role === "admin";
   const dateFormat = new Intl.DateTimeFormat(undefined, {
     year: "numeric", month: "short", day: "numeric",
     hour: "2-digit", minute: "2-digit", hour12: false, timeZoneName: "short",
@@ -76,13 +75,11 @@ export function initTeam({ api, state, el, sidebar, report, toast,
     $("team-name").value = team.name;
     updateNameSave();
     $("team-created").replaceChildren(displayTime(team.created_at));
-    $("team-role").textContent = team.role ?? "Site admin (not a team member)";
+    $("team-role").textContent = team.role;
     $("add-member").hidden = !canManage(team);
-    $("members-note").textContent = isSiteAdmin()
-      ? "As a site admin you can change roles and add users in any team."
-      : canManage(team)
-        ? "Team admins can manage members. A team always keeps at least one admin."
-        : "Members of this team. Only team admins can change roles.";
+    $("members-note").textContent = canManage(team)
+      ? "Team admins can manage members. A team always keeps at least one admin."
+      : "Members of this team. Only team admins can change roles.";
     await loadMembers(team.id).then((members) => {
         if (request !== renderVersion || team.id !== state.teamId || token !== state.token) return;
         $("members-table").tBodies[0].replaceChildren(...members.map((member) => {
@@ -185,38 +182,19 @@ export function initTeam({ api, state, el, sidebar, report, toast,
     await sidebar.loadTeams();
     await onMembershipChanged();
   }
-  $("add-member").addEventListener("click", async () => {
+  $("add-member").addEventListener("click", () => {
     memberTeam = findTeam();
     if (!canManage(memberTeam)) return;
-    const team = memberTeam;
-    const token = state.token;
     openDialog("add-member-dialog");
-    $("add-member-form").hidden = !isSiteAdmin();
-    if (!isSiteAdmin()) return;
-    const button = $("add-member-form").querySelector('button[type="submit"]');
-    button.disabled = true;
-    $("add-member-user").replaceChildren();
-    try {
-      const [members, { users }] = await Promise.all([loadMembers(team.id), api("GET", "/api/site-admin/users")]);
-      if (token !== state.token || memberTeam !== team || !$("add-member-dialog").open) return;
-      const inTeam = new Set(members.map((member) => String(member.id)));
-      $("add-member-user").replaceChildren(...users.filter((user) => !inTeam.has(String(user.id)))
-        .map((user) => el("option", { value: user.id, textContent: `${user.username} (${user.email})` })));
-      button.disabled = $("add-member-user").options.length === 0;
-    } catch (error) {
-      if (token === state.token) $("add-member-error").textContent = error.message;
-    }
   });
-  for (const [formId, field] of [["add-member-email-form", "email"], ["add-member-form", "userId"]]) {
-    submit(formId, "add-member-error", async (form, current) => {
-      const team = memberTeam;
-      await api("POST", `/api/teams/${team.id}/members`, { [field]: form.get(field) });
-      if (!current()) return;
-      $("add-member-dialog").close();
-      await refreshMembership();
-      toast("Member added");
-    });
-  }
+  submit("add-member-email-form", "add-member-error", async (form, current) => {
+    const team = memberTeam;
+    await api("POST", `/api/teams/${team.id}/members`, { email: form.get("email") });
+    if (!current()) return;
+    $("add-member-dialog").close();
+    await refreshMembership();
+    toast("Member added");
+  });
 
   function closeMemberMenu(focus = false) {
     $("member-menu").hidden = true;

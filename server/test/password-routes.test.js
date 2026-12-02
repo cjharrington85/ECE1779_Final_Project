@@ -9,8 +9,6 @@ const {
   testEndpointAuthentication,
 } = require("./route-test-support");
 
-// The outsider is configured as a site admin (12+ character passwords).
-process.env.SITE_ADMIN_EMAIL = "outsider@example.test";
 const url = "/api/users/me/password";
 const body = { currentPassword: "old-password", newPassword: "new-password-1" };
 
@@ -59,17 +57,4 @@ test("PATCH password validates the new password", async () => {
     });
   }
   await request("PATCH", url, 400, { user: member, body: {} });
-});
-
-test("site admins need at least 12 characters", async () => {
-  await setPasswords("old-password");
-  const siteAdmin = "3";
-  await request("PATCH", url, 400, {
-    user: siteAdmin,
-    body: { currentPassword: "old-password", newPassword: "only-11-chr" },
-  });
-  await request("PATCH", url, 200, {
-    user: siteAdmin,
-    body: { currentPassword: "old-password", newPassword: "twelve-chars" },
-  });
 });

@@ -305,3 +305,32 @@ test("The last admin of a team cannot be demoted or removed", async () => {
   });
   assert.deepEqual(await memberships(), before);
 });
+
+test("a team admin can add a member by email (case-insensitive)", async () => {
+  const added = await request("POST", "/api/teams/1/members", 201, {
+    user: admin,
+    body: { email: " OUTSIDER@example.test " },
+  });
+  assert.equal(added.member.user_id, outsider);
+  assert.equal(added.member.role, "member");
+  await request("POST", "/api/teams/1/members", 409, {
+    user: admin,
+    body: { email: "outsider@example.test" },
+  });
+});
+
+test("adding by email rejects unknown, invalid, and unauthorized requests", async () => {
+  await request("POST", "/api/teams/1/members", 404, {
+    user: admin,
+    body: { email: "nobody@example.test" },
+  });
+  await request("POST", "/api/teams/1/members", 400, {
+    user: admin,
+    body: { email: "not-an-email" },
+  });
+  await request("POST", "/api/teams/1/members", 400, { user: admin, body: {} });
+  await request("POST", "/api/teams/1/members", 403, {
+    user: member,
+    body: { email: "outsider@example.test" },
+  });
+});

@@ -58,10 +58,6 @@ function report(error) {
 }
 
 const currentTeam = () => state.teams.find((t) => t.id === state.teamId);
-const isSiteAdmin = () => Boolean(state.user?.is_site_admin);
-// Every team member may view the member list; site admins may view any team.
-const canViewMembers = () => isMember() || isSiteAdmin();
-// Site admins can open teams they do not belong to; those have no role.
 const isMember = () => Boolean(currentTeam()?.role);
 
 // ---- auth ------------------------------------------------------------------
@@ -201,8 +197,7 @@ async function onTeamChanged(tab = state.tab) {
 
 function updateTeamPermissions() {
   $("team-title").textContent = currentTeam()?.name ?? "Teams";
-  if (state.tab === "team" && !canViewMembers()) setTab("tasks");
-  if (!isMember() && canViewMembers() && state.tab === "tasks") setTab("team");
+  if (state.tab === "team" && !isMember()) setTab("tasks");
 }
 
 $("account-settings").addEventListener("click", () => {

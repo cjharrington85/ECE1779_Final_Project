@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 
-export function showAuthForm(register = false) {
+function showAuthForm(register = false) {
   $("login-form").hidden = register;
   $("register-form").hidden = !register;
   $("auth-error").textContent = "";

@@ -20,8 +20,7 @@ export function initUser({ api, state, logout, toast }) {
   }
 
   function displayProfile(user) {
-    // Profile responses omit the site admin flag supplied at login.
-    state.user = { ...state.user, ...user };
+    state.user = user;
     sessionStorage.setItem("user", JSON.stringify(state.user));
     const form = $("profile-form");
     form.elements.username.value = user.username;
@@ -53,7 +52,6 @@ export function initUser({ api, state, logout, toast }) {
     $("main-view").hidden = true;
     $("account-view").hidden = false;
     $("account-settings").setAttribute("aria-pressed", "true");
-    $("delete-account").hidden = Boolean(state.user?.is_site_admin);
     try {
       const { user } = await api("GET", "/api/users/me");
       if (request === profileRequest && token === state.token) displayProfile(user);

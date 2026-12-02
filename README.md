@@ -134,34 +134,13 @@ A dependency-free web UI lives in [server/public/](server/public/) and is served
 
 - **Log in / register** through the existing `/api/auth` routes. The JWT is kept in `sessionStorage`.
 - **Tasks:** pick a team and project, add tasks, change status. The page opens a WebSocket (`auth`, then `subscribe`) and shows a toast and refreshes the list on every task event. It reconnects with backoff and refetches after reconnecting, because events are not replayed.
-- **Team data (admins only):** a read-only, paginated viewer for `team_members`, `users` (members of the team, no password hash), `projects` and `tasks`. It uses `GET /api/admin/teams/:teamId/tables[/:name]`, which requires the caller to be an admin of that team, uses fixed whitelisted queries, and filters everything by team. Admins never see other teams' data.
+- **Team data API (admins only):** read-only, paginated access to `team_members`, `users` (members of the team, no password hash), `projects` and `tasks`. Use `GET /api/admin/teams/:teamId/tables[/:name]`, which requires the caller to be an admin of that team, uses fixed whitelisted queries, and filters everything by team. Admins never see other teams' data.
 - **Assigning tasks:** every task row and the new-task form have an assignee dropdown listing the team's members (or "Unassigned"). The API already validated that assignees belong to the team.
-- **Members tab:** every team member can see the member list. Team admins and site admins can change roles and add members **by email** (`POST /api/teams/:teamId/members` accepts `{"email"}` as well as `{"userId"}`). Site admins also get a picker of all users.
+- **Team members:** every team member can see the member list. Team admins can change roles and add members **by email** (`POST /api/teams/:teamId/members` accepts `{"email"}` as well as `{"userId"}`).
 - **Projects and tasks:** projects show their description (and can be created with one). Task lists have a keyword search (whole words, uses the API's full-text `?keyword=`), and team admins can delete tasks.
-- **Delete account:** the header has a "Delete account" button. It asks for a confirmation and the user's password (checked through the login endpoint) before calling `DELETE /api/users/me`. Team admins are told to delete their teams first (the API refuses with 409), and site admin accounts cannot be deleted this way.
+- **Delete account:** account settings has a "Delete account" button. It asks for a confirmation and the user's password (checked through the login endpoint) before calling `DELETE /api/users/me`. Team admins are told to delete their teams first (the API refuses with 409).
 - `GET /api/projects?team_id=` lists a team's projects for any team member (added for the UI).
 
+- **Changing passwords:** users can change their own password with `PATCH /api/users/me/password` and `{"currentPassword","newPassword"}`. The current password is required; new passwords must be at least 8 characters and at most 72 bytes. Existing login tokens remain valid until they expire (1 hour).
+
 Run `node src/index.js` from `server` and open `http://localhost:3000/`.
-
-### Site admins
-
-Site admins are ordinary user accounts that are **configured by the deployment, not stored in the schema** (no extra column, no migration). The admin emails come from `SITE_ADMIN_ACCOUNTS` (and optionally a single `SITE_ADMIN_EMAIL`): entries separated by commas or newlines, each `email` or `username:email`.
-
-- **Creation:** on startup the API creates any configured account that does not exist, using `SITE_ADMIN_PASSWORD` as the initial password (at least 12 characters). Existing accounts keep their password, so an admin who changed theirs is not locked out by a restart. Set `SITE_ADMIN_RESET_PASSWORD=true` for one startup to reset everyone to the initial password (for example after a lockout).
-- **Registration:** emails are unique, so once the accounts exist nobody can register an admin address. If the password is missing, accounts are not created and a warning is logged (until then anyone could register those addresses).
-- **Changing the password:** every user, admins included, can change their own password in the UI ("Change password") or with `PATCH /api/users/me/password` and `{"currentPassword","newPassword"}`. It needs the current password; the minimum is 8 characters, or 12 for site admins. Existing login tokens stay valid until they expire (1 hour).
-- **Powers:** list every team and user (`/api/site-admin/teams`, `/api/site-admin/users`), and view members, add members, and change roles in any team without belonging to it, using the same `/api/teams/:teamId/members` routes. The last-admin protection still applies.
-
-Swarm setup (once, on the manager), then redeploy `taskapp-app`. Nothing below is committed. Share the initial password with the admins privately and have each of them change it at first login:
-
-```
-# initial password for newly created admin accounts
-openssl rand -base64 18 | docker secret create taskapp-app_site_admin_password -
-
-# one "username:email" per line
-printf '%s\n' 'alice:alice@example.com' 'bob:bob@example.com' | docker config create taskapp-app_site_admin_accounts -
-```
-
-Docker configs and secrets are immutable. To add an admin later, create a new config under a new name (for example `..._v2`), point the stack file at it, and redeploy. Local development: `SITE_ADMIN_ACCOUNTS=you:you@dev.local SITE_ADMIN_PASSWORD=... node src/index.js`.
-
-Caveat: admins are recognized by email, so avoid changing a site admin's email through the profile API.

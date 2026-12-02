@@ -1,7 +1,6 @@
 const express = require("express");
 const bcrypt = require("bcrypt");
 const { pool } = require("../db");
-const { isSiteAdminEmail } = require("../site-admin");
 
 const router = express.Router();
 
@@ -110,7 +109,6 @@ router.post("/login", async (req, res) => {
         id: user.id,
         username: user.username,
         email: user.email,
-        is_site_admin: isSiteAdminEmail(user.email),
       },
     });
   } catch (error) {

@@ -98,12 +98,10 @@ router.patch("/me/password", async (req, res, next) => {
       });
     }
 
-    // Site admins have broader powers, so they need a longer password.
-    const minLength = req.user.isSiteAdmin ? 12 : 8;
     // bcrypt only uses the first 72 bytes, so reject anything longer.
-    if (newPassword.length < minLength || Buffer.byteLength(newPassword) > 72) {
+    if (newPassword.length < 8 || Buffer.byteLength(newPassword) > 72) {
       return res.status(400).json({
-        error: `New password must be ${minLength} to 72 bytes long`,
+        error: "New password must be 8 to 72 bytes long",
       });
     }
 
@@ -133,13 +131,6 @@ router.patch("/me/password", async (req, res, next) => {
 // Delete logged-in user's account
 router.delete("/me", async (req, res, next) => {
   try {
-    // Site admin accounts are managed by the deployment (and recreated at startup)
-    if (req.user.isSiteAdmin) {
-      return res.status(403).json({
-        error: "Site admin accounts cannot be deleted here",
-      });
-    }
-
     // Prevent admins from deleting accounts while managing teams
     const result = await pool.query(
       `DELETE FROM users

@@ -1,7 +1,6 @@
 const jwt = require("jsonwebtoken");
 const { pool } = require("../db");
 const { isValidId } = require("../utils/validation");
-const { isSiteAdminEmail } = require("../site-admin");
 
 async function authenticate(req, res, next) {
   const authorization = req.headers.authorization;
@@ -31,7 +30,7 @@ async function authenticate(req, res, next) {
     }
 
     // Confirm the user still exists in PostgreSQL
-    const result = await pool.query("SELECT id, email FROM users WHERE id = $1", [
+    const result = await pool.query("SELECT id FROM users WHERE id = $1", [
       decoded.id,
     ]);
 
@@ -44,7 +43,6 @@ async function authenticate(req, res, next) {
     // Make the user ID available to protected routes
     req.user = {
       id: decoded.id,
-      isSiteAdmin: isSiteAdminEmail(result.rows[0].email),
     };
 
     next();
