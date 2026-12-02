@@ -134,7 +134,6 @@ A dependency-free web UI lives in [server/public/](server/public/) and is served
 
 - **Log in / register** through the existing `/api/auth` routes. The JWT is kept in `sessionStorage`.
 - **Tasks:** pick a team and project, add tasks, change status. The page opens a WebSocket (`auth`, then `subscribe`) and shows a toast and refreshes the list on every task event. It reconnects with backoff and refetches after reconnecting, because events are not replayed.
-- **Team data API (admins only):** read-only, paginated access to `team_members`, `users` (members of the team, no password hash), `projects` and `tasks`. Use `GET /api/admin/teams/:teamId/tables[/:name]`, which requires the caller to be an admin of that team, uses fixed whitelisted queries, and filters everything by team. Admins never see other teams' data.
 - **Assigning tasks:** every task row and the new-task form have an assignee dropdown listing the team's members (or "Unassigned"). The API already validated that assignees belong to the team.
 - **Team members:** every team member can see the member list. Team admins can change roles and add members **by email** (`POST /api/teams/:teamId/members` accepts `{"email"}` as well as `{"userId"}`).
 - **Projects and tasks:** projects show their description (and can be created with one). Task lists have a keyword search (whole words, uses the API's full-text `?keyword=`), and team admins can delete tasks.

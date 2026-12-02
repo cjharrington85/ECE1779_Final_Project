@@ -6,7 +6,6 @@ const authRoutes = require("./routes/auth-routes");
 const userRoutes = require("./routes/user-routes");
 const authenticate = require("./middleware/auth");
 const teamRoutes = require("./routes/team-routes");
-const adminRoutes = require("./routes/admin-routes");
 
 const app = express();
 
@@ -28,9 +27,6 @@ app.use("/api/projects", authenticate, projectRoutes);
 
 // Team management APIs (authentication required)
 app.use("/api/teams", authenticate, teamRoutes);
-
-// Team-admin data viewer (authentication and team admin role required)
-app.use("/api/admin", authenticate, adminRoutes);
 
 // Web UI (static files, no build step)
 app.use(express.static(path.join(__dirname, "../public")));
