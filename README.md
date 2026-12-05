@@ -38,6 +38,7 @@ The Collaborative Task Management Platform is built using DigitalOcean, Docker, 
 | :---- | :---- | :---- |
 | Cloud Infrastructure | DigitalOcean, Ubuntu 24.04 LTS | Hosts two cloud servers |
 | Backend | Node.js 22, Express.js | REST APIs and application logic |
+| Frontend | HTML, CSS, JavaScript | Provides the web interface for authentication, team management, projects, and tasks |
 | Database | PostgreSQL 16 | Stores application data and permissions |
 | Persistent Storage | DigitalOcean Block Storage (10 GB) | Preserves database data across container restarts |
 | Containerization | Docker, Dockerfiles | Packages applications and dependencies |
