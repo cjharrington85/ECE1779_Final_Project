@@ -123,3 +123,11 @@ Rules are defined in [monitoring/alert-rules.yml](../monitoring/alert-rules.yml)
 To load them: Grafana Cloud -> Alerting -> Alert rules -> New -> Import to Grafana-managed rules, upload the
 YAML and select the hosted Prometheus data source. Then set a default email contact point under
 Alerting -> Contact points and route notifications to it (Notification policies).
+
+### Public dashboard
+
+Grafana public (externally shared) dashboards do not support template variables, so dashboard 1860 shows no
+data when shared that way. [monitoring/dashboard-public.json](../monitoring/dashboard-public.json) is a
+variable-free version: an overview of both nodes, followed by collapsed `Manager:` and `Worker:` rows holding
+all the panels of Node Exporter Full. Import it via Dashboards -> New -> Import (overwrite any earlier copy),
+select the hosted Prometheus data source, then use Share -> Share externally.
