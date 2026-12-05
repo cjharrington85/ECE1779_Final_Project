@@ -372,4 +372,4 @@ The main limitation is that PostgreSQL runs as a single instance on the Manager 
 
 # Video Demo
 
-[Watch the Project Demo](videos/video-demo.mp4)
+[Watch the Project Demo](https://drive.google.com/file/d/1PamZbNbJ5hXuI59Px9OKn5HQoLZZm1St/view?usp=drive_link)
