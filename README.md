@@ -88,6 +88,8 @@ These alerts help identify sustained resource pressure and potential infrastruct
 
 Additionally, Grafana Alloy collects infrastructure metrics for Grafana Cloud, providing centralized monitoring dashboards for the deployed environment.
 
+**Grafana Cloud Dashboard:** [View Live Monitoring Dashboard](https://steadydingo1381.grafana.net/public-dashboards/77ddb4d469c74bca95749a778874364f)
+
 ## Deployment Verification
 
 The deployment was tested to confirm service health, connectivity, and application functionality.
