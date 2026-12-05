@@ -9,15 +9,15 @@ prometheus.scrape "nodes" {
   ]
   job_name        = "node"
   scrape_interval = "30s"
-  forward_to      = [prometheus.relabel.keep_basic.receiver]
+  forward_to      = [prometheus.relabel.keep_node.receiver]
 }
 
-// Keep only the metric families the Node Exporter Full dashboard needs for
-// CPU, memory, disk, network and load, to stay well under the 10k-series free tier.
-prometheus.relabel "keep_basic" {
+// Keep all node_exporter and process metrics so every Node Exporter Full panel has data.
+// Two nodes come to roughly 4k series, within the 10k-series free tier.
+prometheus.relabel "keep_node" {
   rule {
     source_labels = ["__name__"]
-    regex         = "up|node_(cpu_seconds_total|memory_.*|load[0-9]+|filesystem_.*|disk_.*|network_(receive|transmit)_.*|time_seconds|boot_time_seconds|uname_info|os_info|procs_.*|context_switches_total|intr_total|vmstat_.*|netstat_.*|sockstat_.*|scrape_collector_.*)"
+    regex         = "up|node_.*|process_.*"
     action        = "keep"
   }
   forward_to = [prometheus.remote_write.grafana_cloud.receiver]
