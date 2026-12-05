@@ -369,3 +369,7 @@ The summary below follows the Git commit and pull request history.
 The project gave us practical experience connecting application development with cloud operations: containerization, orchestration, persistent storage, secrets, TLS, monitoring and backups. Working through pull requests and reviews helped us combine these parts and catch problems that individual testing missed.
 
 The main limitation is that PostgreSQL runs as a single instance on the Manager node. Backups allow recovery but do not provide automatic failover. Next steps could be a container registry for consistent image distribution, a domain name for the public endpoint, and automated CI/CD browser tests for the interface.
+
+# Video Demo
+
+[Watch the Project Demo](videos/video-demo.mp4)
