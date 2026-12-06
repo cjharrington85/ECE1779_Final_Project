@@ -58,9 +58,9 @@ The resulting five objectives cover application functionality, security, real-ti
 
 ### What Your Team Did With It
 
-- The AI helped us organize our initial ideas into clearly defined project objectives and identified data persistence and deployment reliability as a additional objective.
+- The AI helped us organize our initial ideas into clearly defined project objectives and identified data persistence and deployment reliability as an additional objective.
 
-- Our group evaluated the suggested objectives against the project requirements and ouor intended application architecture, and ultimately adopted them.
+- Our group evaluated the suggested objectives against the project requirements and our intended application architecture, and ultimately adopted them.
 
 ## Reviewing and Testing the Existing GUI (Translated from Chinese)
 

@@ -211,14 +211,9 @@ A larger production deployment could use additional manager nodes and database r
 
 ## 9. Remaining Infrastructure Tasks
 
-- Review the existing Docker Compose and Docker Swarm configuration files.
-- Deploy the Node.js backend across both Droplets.
-- Verify application connectivity to PostgreSQL.
-- Configure application routing and HTTPS as appropriate.
-- Verify application traffic reaches both API replicas.
-- Configure DigitalOcean Monitoring and alerts.
-- Perform end-to-end deployment and recovery testing.
-- Record test results for the final presentation and report.
+The API deployment on both Droplets, PostgreSQL connectivity, HTTPS routing, DigitalOcean Monitoring and alerts, and cross-replica WebSocket delivery have since been completed and verified. See the project README for the results.
+
+Application failover testing remains outstanding.
 
 ## 10. Infrastructure Responsibilities
 
@@ -323,5 +318,5 @@ Successful backup uploads, application traffic, and WebSocket communication requ
 
 Issue #21: Configure Application Access and Test Deployment
 
-The firewall configuration is complete. Application routing, HTTPS, and end-to-end deployment testing remain pending.
+The firewall configuration is complete. Application routing, HTTPS, and deployment testing were completed afterwards.
 

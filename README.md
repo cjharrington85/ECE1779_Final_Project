@@ -54,7 +54,7 @@ The Collaborative Task Management Platform is built using DigitalOcean, Docker, 
 
 The application runs on two DigitalOcean Droplets configured as a Docker Swarm cluster, with one Manager and one Worker.
 
-Dockerfiles package the Node.js backend and supporting services into container images. Compose-format YAML files define their configurations, while Docker Swarm manages deployment, service placement, and restarts.
+Dockerfiles build the Node.js API and database backup images; PostgreSQL, NGINX and Grafana Alloy use published images. Compose-format YAML files define their configurations, while Docker Swarm manages deployment, service placement, and restarts.
 
 Five Swarm services are deployed: Node.js API, PostgreSQL, NGINX, database backup, and Grafana Alloy. The API runs with two replicas, one on each Droplet, using a maximum-one-replica-per-node placement constraint.
 
@@ -68,9 +68,9 @@ Automated PostgreSQL backups run daily at 03:00 UTC and upload database dumps to
 
 NGINX handles incoming HTTPS requests and forwards them to the Express.js API. Let's Encrypt provides TLS certificates, with automatic renewal configured and tested.
 
-JWT supports user authentication, while Docker Swarm Secrets protect database credentials and the JWT signing key.
+JWTs (HS256, one-hour expiry) support user authentication, passwords are hashed with bcrypt (cost 12), and Docker Swarm Secrets protect database credentials, the JWT signing key, the Spaces access keys, and the Grafana Cloud token. A DigitalOcean Cloud Firewall exposes only ports 22, 80, and 443 publicly.
 
-PostgreSQL currently operates as a single instance. Backups support recovery but do not provide automatic database failover or high availability.
+PostgreSQL currently operates as a single instance. Backups support recovery but do not provide automatic database failover or high availability. `backup/restore.sh` restores the latest or a named backup; a restore into a scratch database was tested on November 11, 2026. The Manager node and the NGINX replica running on it are also single points of failure.
 
 ## Infrastructure Monitoring and Alerts
 
@@ -86,7 +86,7 @@ We also configured the following alert rules for all Droplets:
 
 These alerts help identify sustained resource pressure and potential infrastructure problems.
 
-Additionally, Grafana Alloy collects infrastructure metrics for Grafana Cloud, providing centralized monitoring dashboards for the deployed environment.
+Additionally, `prometheus-node-exporter` runs on both Droplets, and Grafana Alloy scrapes it over the private network and sends the metrics to Grafana Cloud for centralized dashboards. Grafana alert rules for CPU, memory, disk, and node availability, defined in [`monitoring/alert-rules.yml`](monitoring/alert-rules.yml), have been applied in Grafana Cloud. Setup details are in [`docs/monitoring.md`](docs/monitoring.md).
 
 **Grafana Cloud Dashboard:** [View Live Monitoring Dashboard](https://steadydingo1381.grafana.net/public-dashboards/77ddb4d469c74bca95749a778874364f)
 
@@ -120,17 +120,19 @@ Users can create teams and organize projects within them. Each team supports adm
 
 Administrators can add members, change roles, and remove members. The application prevents the last administrator from being removed or demoted. PostgreSQL transactions and row locking help maintain consistency when multiple requests occur simultaneously.
 
+Team administrators can also rename or delete a team, and create, edit, or delete its projects. Members can view the team's data and create and update tasks; only administrators can delete tasks.
+
 ## Task Management
 
 Users can create, update, delete, and assign tasks within projects according to their permissions. Tasks support titles, descriptions, statuses, priorities, due dates, and assignees.
 
-The application provides keyword searching and assignee filtering to help users find relevant tasks.
+The application provides keyword searching (whole-word, full-text matching) and assignee filtering to help users find relevant tasks.
 
 ## Real-Time Collaboration
 
 WebSockets notify connected users when tasks change. PostgreSQL LISTEN/NOTIFY distributes these notifications across backend replicas.
 
-The frontend refreshes task information when updates arrive and retrieves current data after reconnecting.
+Live updates cover the tasks of the currently open project. The frontend refreshes task information when updates arrive and retrieves current data after reconnecting.
 
 # User Guide
 
@@ -152,6 +154,8 @@ Locate **My teams** in the left sidebar and click the **\+** button. Enter a tea
 
 The newly created team appears in the sidebar, and its creator becomes an administrator.
 
+Administrators can rename the team from **Team information** or delete it from the team menu.
+
 ## 3\. Managing Team Members
 
 Right-click a team and open **Team information** to view its members.
@@ -166,13 +170,15 @@ Right-click a team and choose **New project** from its menu.
 
 Enter the project name and optional details, then create the project. Projects appear under their associated teams.
 
+Right-click a project to open **Project information**, where administrators can edit its name and description, or to delete it.
+
 ## 5\. Managing Tasks
 
 Open a project and select **Add a task**.
 
 Enter the task title and configure its description, status, priority, assignee, and due date as needed.
 
-Existing tasks can be selected and updated according to team permissions.
+Existing tasks can be selected and edited. Only team administrators can delete tasks.
 
 ![Task Management Platform](<images/task-management-platform.png>)
 
@@ -180,7 +186,7 @@ Existing tasks can be selected and updated according to team permissions.
 
 ## 6\. Searching and Filtering
 
-Use the keyword search field to find tasks by title or description.
+Use the keyword search field to find tasks by whole words in the title or description.
 
 The assignee filter allows users to display tasks assigned to a particular member.
 
@@ -192,9 +198,9 @@ The interface refreshes the relevant task information without requiring users to
 
 ## 8\. Account Settings
 
-Users can open **Account settings** to update personal information, change passwords, log out, or request account deletion.
+Users can open **Account settings** to update personal information, change passwords, log out, or delete their account.
 
-Password changes and account deletion require appropriate verification.
+Changing a password requires the current password. The web interface also asks for the password before deleting an account, although the API itself does not enforce this check. Users who administer a team cannot delete their account.
 
 # Development Guide
 
@@ -293,6 +299,29 @@ This command runs the automated test suite defined in `server/package.json`.
 
 Local development uses Docker Compose, while production deployment uses Docker Swarm.
 
+## 6\. Production Deployment
+
+Prerequisites on the cluster: the Block Storage volume mounted on the Manager, TLS certificates under `/etc/letsencrypt/live/ece1779-taskapp`, the repository at `/root/taskapp-build` on the Manager (NGINX reads its configuration from there), and the files `db_password.txt`, `spaces_key.txt`, `spaces_secret.txt`, and `grafana_cloud_token.txt` in `secrets/`.
+
+Build the API image on **both** nodes and the backup image on the Manager:
+
+```bash
+docker build -t taskapp-api:final ./server        # both nodes
+docker build -t taskapp-backup:latest ./backup    # Manager only
+```
+
+Deploy from the repository root on the Manager. The stack names `taskapp-db` and `taskapp-app` are required because other files refer to them.
+
+```bash
+docker stack deploy -c docker-stack.yml taskapp-db
+openssl rand -base64 48 | docker secret create taskapp-app_jwt_secret -   # first deployment only
+docker stack deploy -c docker-stack-app.yml taskapp-app
+docker stack deploy -c docker-stack-proxy.yml taskapp-proxy
+docker stack deploy -c docker-stack-monitoring.yml monitoring
+```
+
+See [`docs/infrastructure.md`](docs/infrastructure.md) and [`docs/monitoring.md`](docs/monitoring.md) for server, firewall, and monitoring setup.
+
 # Deployment Information
 
 The application is deployed on DigitalOcean using a two-node Docker Swarm cluster consisting of Manager and Worker Droplets.
@@ -306,7 +335,7 @@ The deployment uses two Node.js API replicas, PostgreSQL for shared data, and Ng
 * Manager: [https\://159.89.114.78/health](https://159.89.114.78/health)  
 * Worker: [https\://138.197.156.189/health](https://138.197.156.189/health)
 
-Both health endpoints returned `{"status":"ok"}` during browser verification on December 2, 2026\.
+Both health endpoints returned `{"status":"ok"}` during browser verification on December 2, 2026\. Both addresses reach the NGINX service on the Manager through the Swarm routing mesh, which forwards requests to the API service, so they do not test each node's API replica individually.
 
 The deployed Manager homepage was also confirmed to display the Task Management Platform interface, including team navigation, project selection, and account controls.
 
@@ -348,16 +377,16 @@ The summary below follows the Git commit and pull request history.
 
 | Team member | Main contributions | Pull requests |
 | :---- | :---- | :---- |
-| **Wentao Yang** | Task and project APIs, input validation, task filtering and search, WebSocket updates with PostgreSQL LISTEN/NOTIFY (including ordering, reconnect handling and heartbeat), most of the route and WebSocket tests, redesign of the web UI into separate modules, removal of the site administrator features, a session-handling fix, and UI review | \#23, \#30, \#31, \#32, \#37, \#39 (review and follow-up commits), \#42 |
-| **Orin Chowdhury** | User registration and authentication, team management APIs, user and team CRUD operations, team role management, protections for administrator and deleted accounts, and centralized request authentication | \#25, \#28 |
-| **Cameron Harding** | Database schema and development, Docker Compose setup, PostgreSQL Swarm stack with persistent storage, backup and restore service, Grafana Alloy monitoring and alert rules, database and deployment documentation, WebSocket code review, persistence demonstration scripts, and the initial web UI with review fixes | \#14–\#18, \#33, \#34, \#39 |
-| **Ishmam Ahmed** | DigitalOcean infrastructure, firewall and monitoring documentation, backend Dockerfile, API Swarm stack, NGINX reverse proxy with TLS, and the fix for PostgreSQL notification connectivity across the Swarm | \#22, \#24, \#26, \#27, \#35, \#36, \#38 |
+| **Wentao Yang** | Task and project APIs, input validation, task filtering and search, WebSocket updates with PostgreSQL LISTEN/NOTIFY (including ordering, reconnect handling and heartbeat), most of the route and WebSocket tests, fixes and tests for the user and team APIs, redesign of the web UI into separate modules, removal of the site administrator features, a session-handling fix, UI review, final README, AI session record and video demo | \#23, \#25, \#28, \#30, \#31, \#32, \#37, \#39 (review and follow-up commits), \#42, \#44 |
+| **Orin Chowdhury** | User registration and authentication, team management APIs, user and team CRUD operations, team role management, protections for administrator and deleted accounts, centralized request authentication, and review of task API pull requests | \#23 (review), \#25, \#28, \#31 (review) |
+| **Cameron Harding** | Database schema and development seed data, Docker Compose setup, PostgreSQL Swarm stack with persistent storage, backup and restore service, Grafana Alloy monitoring, alert rules and public dashboard, database and deployment documentation, README corrections, WebSocket code review, persistence demonstration scripts, and the initial web UI with review fixes | \#14–\#18, \#32 (review), \#33, \#34, \#39, \#46, \#48 |
+| **Ishmam Ahmed** | DigitalOcean infrastructure, firewall and monitoring documentation, backend Dockerfile, API Swarm stack, NGINX reverse proxy with TLS, the fix for PostgreSQL notification connectivity across the Swarm, and README updates for the frontend stack and Grafana dashboard link | \#22, \#24, \#26, \#27, \#35, \#36, \#38, \#45, \#47 |
 
 # Lessons Learned and Concluding Remarks
 
 ## Lessons Learned
 
-- **Distributed behaviour needs testing in the deployed environment.** Real-time notifications depend on a long-lived database connection. In Swarm, we had to connect to each replica locally, then confirm that both API replicas received the same event.  
+- **Distributed behaviour needs testing in the deployed environment.** Real-time notifications depend on a long-lived database connection. In Swarm, we had to connect through task-level DNS (`tasks.taskapp-db_db`) instead of the service virtual IP, then confirm that both API replicas received the same event.  
 
 - **Asynchronous code can fail intermittently.** A single passing test run was not enough. Repeated runs showed that WebSocket events could arrive out of order, and review also identified that a dropped database listener could go unnoticed.  
 
@@ -371,7 +400,7 @@ The summary below follows the Git commit and pull request history.
 
 The project gave us practical experience connecting application development with cloud operations: containerization, orchestration, persistent storage, secrets, TLS, monitoring and backups. Working through pull requests and reviews helped us combine these parts and catch problems that individual testing missed.
 
-The main limitation is that PostgreSQL runs as a single instance on the Manager node. Backups allow recovery but do not provide automatic failover. Next steps could be a container registry for consistent image distribution, a domain name for the public endpoint, and automated CI/CD browser tests for the interface.
+The main limitation is that PostgreSQL runs as a single instance on the Manager node, which is also the only Swarm manager and hosts the only NGINX replica. Backups allow recovery but do not provide automatic failover. Next steps could be high availability for these components, a container registry for consistent image distribution, a domain name for the public endpoint, and automated CI/CD browser tests for the interface.
 
 # Video Demo
 
