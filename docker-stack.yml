@@ -1,7 +1,7 @@
 # Docker Swarm stack: PostgreSQL on the manager node, data on the DO Block Storage Volume.
 # Deploy from the manager (run from the repo root so the relative paths resolve):
 #   echo -n '<strong-password>' | docker secret create db_password -   # or use secrets/db_password.txt below
-#   docker stack deploy -c docker-stack.yml taskapp
+#   docker stack deploy -c docker-stack.yml taskapp-db
 services:
   db:
     image: postgres:16
